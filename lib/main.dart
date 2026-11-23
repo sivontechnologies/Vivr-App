@@ -1,6 +1,38 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'core/theme/app_colors.dart';
+import 'core/theme/app_theme.dart';
+import 'core/constants/app_constants.dart';
+import 'features/splash/screens/splash_screen.dart';
 
-void main() {
+// TODO: Uncomment when Supabase keys are ready
+// import 'package:supabase_flutter/supabase_flutter.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Lock to portrait
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+  ]);
+
+  // Transparent status bar — edge-to-edge luxury feel
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: AppColors.obsidian,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ),
+  );
+
+  // TODO: Init Supabase
+  // await Supabase.initialize(
+  //   url: AppConstants.supabaseUrl,
+  //   anonKey: AppConstants.supabaseAnonKey,
+  // );
+
   runApp(const VivrApp());
 }
 
@@ -10,34 +42,14 @@ class VivrApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Vivr',
+      title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-        useMaterial3: true,
-      ),
-      home: const VivrHomePage(),
+      theme: AppTheme.dark,
+      home: const SplashScreen(),
+      routes: {
+        '/splash': (_) => const SplashScreen(),
+        // '/home': (_) => const HomeScreen(), // Add when built
+      },
     );
   }
 }
-
-class VivrHomePage extends StatelessWidget {
-  const VivrHomePage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: const Text('Vivr'),
-      ),
-      body: const Center(
-        child: Text(
-          'Welcome to Vivr!',
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-        ),
-      ),
-    );
-  }
-}
-
