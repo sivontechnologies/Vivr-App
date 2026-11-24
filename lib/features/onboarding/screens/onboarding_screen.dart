@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
+import 'package:vivr/core/services/api_service.dart';
 import 'package:vivr/core/services/session_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
@@ -66,6 +67,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   void _enterTabsHub() async {
     await SessionService.saveUserDraft(_draft);
+    // Sync profile to Supabase via Vivr Backend (fire-and-forget safe)
+    ApiService.updateMyProfile(_draft);
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       VivrCurves.route(

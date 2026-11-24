@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/constants/app_constants.dart';
+import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
+import 'package:vivr/core/services/api_service.dart';
 import 'package:vivr/core/services/session_service.dart';
+import 'package:vivr/features/hub/screens/vivr_main_shell.dart';
 import 'package:vivr/features/onboarding/screens/onboarding_screen.dart';
 
 class PhoneAuthSheet extends StatefulWidget {
@@ -23,6 +27,7 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
   String _selectedCode = '+91';
   String _phone = '';
   String _otp = '';
+  String? _errorMsg;
   int _resendSeconds = AppConstants.otpTimeoutSeconds;
   Timer? _resendTimer;
 
@@ -84,11 +89,23 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
   Future<void> _sendOtp() async {
     if (_phone.length < 10) return;
     HapticFeedback.lightImpact();
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _errorMsg = null;
+    });
 
-    await Future.delayed(const Duration(seconds: 1));
+    final ok = await ApiService.sendOtp('$_selectedCode$_phone');
 
     if (!mounted) return;
+    if (!ok) {
+      HapticFeedback.heavyImpact();
+      setState(() {
+        _isLoading = false;
+        _errorMsg = 'Cannot reach Vivr server. Make sure backend is running.';
+      });
+      return;
+    }
+
     setState(() {
       _isLoading = false;
       _otpSent = true;
@@ -102,13 +119,68 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
   Future<void> _verifyOtp() async {
     if (_otp.length < AppConstants.otpLength) return;
     HapticFeedback.mediumImpact();
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _errorMsg = null;
+    });
 
-    await Future.delayed(const Duration(seconds: 1));
+    final res = await ApiService.verifyOtp('$_selectedCode$_phone', _otp);
 
     if (!mounted) return;
+    if (res['success'] != true) {
+      HapticFeedback.heavyImpact();
+      final msg = (res['message'] ?? 'Incorrect or expired OTP').toString();
+      _otpCtrl.clear();
+      setState(() {
+        _isLoading = false;
+        _otp = '';
+        _errorMsg = msg;
+      });
+      _otpFocus.requestFocus();
+      return;
+    }
+
     setState(() => _isLoading = false);
-    await SessionService.setLoggedIn(true);
+
+    final user = res['user'] as Map<String, dynamic>?;
+    final isNewUser = res['isNewUser'] == true ||
+        user == null ||
+        (user['name'] ?? '').toString() == 'New Member';
+
+    if (!isNewUser) {
+      final rawPhotos = (user['photos'] as List?)?.cast<String>() ?? [];
+      final age = (user['age'] as num?)?.toInt() ?? 23;
+      final birthYear = DateTime.now().year - age;
+      final draft = OnboardingDraft(
+        firstName: (user['name'] ?? 'Member').toString(),
+        city: (user['city'] ?? 'Noida').toString(),
+        vibePrompt: (user['vibe_prompt'] ?? user['bio'] ?? '').toString(),
+        selfieVerified: user['selfie_verified'] == true,
+        photos: [
+          rawPhotos.isNotEmpty
+              ? rawPhotos.first
+              : VivrMockData.sampleGalleryPhotos.first,
+          rawPhotos.length > 1
+              ? rawPhotos[1]
+              : VivrMockData.sampleGalleryPhotos[1],
+          rawPhotos.length > 2
+              ? rawPhotos[2]
+              : VivrMockData.sampleGalleryPhotos[2],
+        ],
+      );
+      draft.day = '15';
+      draft.month = '06';
+      draft.year = birthYear.toString();
+
+      await SessionService.saveUserDraft(draft);
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        VivrCurves.route(VivrMainShell(userDraft: draft)),
+        (route) => false,
+      );
+      return;
+    }
+
     if (!mounted) return;
     Navigator.of(context).push(
       VivrCurves.route(const OnboardingScreen()),
@@ -148,6 +220,52 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Compact Top Inline Error Pill (same screen, top)
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 240),
+                      switchInCurve: VivrCurves.velvet,
+                      child: (_otpSent && _errorMsg != null)
+                          ? Padding(
+                              key: ValueKey(_errorMsg),
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF261218),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: AppColors.error.withValues(alpha: 0.5),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.error_outline_rounded,
+                                      color: AppColors.error,
+                                      size: 17,
+                                    ),
+                                    const SizedBox(width: 9),
+                                    Expanded(
+                                      child: Text(
+                                        _errorMsg!.contains('Invalid')
+                                            ? 'Incorrect or expired OTP. Try again.'
+                                            : _errorMsg!,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+
                     // Header row
                     Row(
                       children: [
@@ -212,8 +330,21 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
                     const SizedBox(height: 28),
 
                     // Phone Input
-                    if (!_otpSent)
+                    if (!_otpSent) ...[
                       _buildPhoneInput(),
+                      if (_errorMsg != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          _errorMsg!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppColors.error,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ],
 
                     // OTP Input
                     if (_otpSent)
@@ -364,48 +495,75 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
   }
 
   Widget _buildOtpInput() {
-    return TextField(
-      controller: _otpCtrl,
-      focusNode: _otpFocus,
-      keyboardType: TextInputType.number,
-      textAlign: TextAlign.center,
-      maxLength: AppConstants.otpLength,
-      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      onChanged: (v) {
-        setState(() => _otp = v);
-        if (v.length == AppConstants.otpLength) _verifyOtp();
-      },
-      style: TextStyle(
-        color: AppColors.textPrimary,
-        fontSize: 28,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 12,
-      ),
-      decoration: InputDecoration(
-        counterText: '',
-        hintText: '------',
-        hintStyle: TextStyle(
-          color: AppColors.textMuted,
-          letterSpacing: 12,
-          fontSize: 28,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          controller: _otpCtrl,
+          focusNode: _otpFocus,
+          keyboardType: TextInputType.number,
+          textAlign: TextAlign.center,
+          maxLength: AppConstants.otpLength,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onChanged: (v) {
+            setState(() {
+              _otp = v;
+              _errorMsg = null;
+            });
+            if (v.length == AppConstants.otpLength) _verifyOtp();
+          },
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 28,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 12,
+          ),
+          decoration: InputDecoration(
+            counterText: '',
+            hintText: '------',
+            hintStyle: TextStyle(
+              color: AppColors.textMuted,
+              letterSpacing: 12,
+              fontSize: 28,
+            ),
+            filled: true,
+            fillColor: const Color(0xFF1A1A24),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(
+                color: _errorMsg != null ? AppColors.error : AppColors.glassBorder,
+              ),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(
+                color: _errorMsg != null ? AppColors.error : AppColors.glassBorder,
+              ),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(
+                color: _errorMsg != null ? AppColors.error : AppColors.electricViolet,
+                width: 1.5,
+              ),
+            ),
+            contentPadding: const EdgeInsets.symmetric(vertical: 18),
+          ),
+          cursorColor: AppColors.electricViolet,
         ),
-        filled: true,
-        fillColor: const Color(0xFF1A1A24),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: AppColors.glassBorder),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: AppColors.glassBorder),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: AppColors.electricViolet, width: 1.5),
-        ),
-        contentPadding: const EdgeInsets.symmetric(vertical: 18),
-      ),
-      cursorColor: AppColors.electricViolet,
+        if (_errorMsg != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            _errorMsg!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: AppColors.error,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
+import 'package:vivr/core/services/api_service.dart';
 import 'package:vivr/core/services/session_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
@@ -498,6 +499,7 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                               onChanged: (v) {
                                 HapticFeedback.selectionClick();
                                 setState(() => _activePoolVisible = v);
+                                ApiService.updateSettings(activePoolVisible: v);
                               },
                             ),
                           ),
@@ -511,6 +513,7 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                               onChanged: (v) {
                                 HapticFeedback.selectionClick();
                                 setState(() => _blindVibeRoomsEnabled = v);
+                                ApiService.updateSettings(blindVibeEnabled: v);
                               },
                             ),
                           ),
@@ -528,6 +531,7 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                               onChanged: (v) {
                                 HapticFeedback.selectionClick();
                                 setState(() => _hideExactDistance = v);
+                                ApiService.updateSettings(hideExactDistance: v);
                               },
                             ),
                           ),

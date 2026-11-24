@@ -3,6 +3,8 @@ import 'package:vivr/core/models/vivr_profile.dart';
 
 class SessionService {
   static const String _keyLoggedIn = 'vivr_is_logged_in';
+  static const String _keyToken = 'vivr_auth_token';
+  static const String _keyUserId = 'vivr_user_id';
   static const String _keyName = 'vivr_user_name';
   static const String _keyAge = 'vivr_user_age';
   static const String _keyCity = 'vivr_user_city';
@@ -73,8 +75,22 @@ class SessionService {
     return draft;
   }
 
+  static Future<void> saveAuthToken(String token, String userId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyToken, token);
+    await prefs.setString(_keyUserId, userId);
+    await prefs.setBool(_keyLoggedIn, true);
+  }
+
+  static Future<String?> getAuthToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keyToken);
+  }
+
   static Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyLoggedIn, false);
+    await prefs.remove(_keyToken);
+    await prefs.remove(_keyUserId);
   }
 }

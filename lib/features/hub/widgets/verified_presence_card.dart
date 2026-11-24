@@ -129,10 +129,9 @@ class _VerifiedPresenceCardState extends State<VerifiedPresenceCard>
     HapticFeedback.mediumImpact();
     setState(() {
       _vibeSent = true;
-      _dragX = 0.0;
     });
 
-    await Future.delayed(const Duration(milliseconds: 520));
+    await Future.delayed(const Duration(milliseconds: 580));
     if (!mounted) return;
 
     setState(() {
@@ -446,18 +445,18 @@ class _VerifiedPresenceCardState extends State<VerifiedPresenceCard>
                                           horizontal: 20,
                                           vertical: 12,
                                         ),
-                                        child: const Row(
+                                        child: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            Icon(
+                                            const Icon(
                                               Icons.auto_awesome_rounded,
                                               color: AppColors.roseGold,
                                               size: 18,
                                             ),
-                                            SizedBox(width: 8),
+                                            const SizedBox(width: 8),
                                             Text(
-                                              'Vibe Sent',
-                                              style: TextStyle(
+                                              'Sent a vibe to ${widget.profile.name}',
+                                              style: const TextStyle(
                                                 color: AppColors.textPrimary,
                                                 fontSize: 14.5,
                                                 fontWeight: FontWeight.w700,

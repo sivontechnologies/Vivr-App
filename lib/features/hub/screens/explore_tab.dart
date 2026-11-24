@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
+import 'package:vivr/core/services/api_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
 import 'package:vivr/core/widgets/vivr_curved_header.dart';
@@ -30,6 +31,9 @@ class ExploreTab extends StatefulWidget {
 class _ExploreTabState extends State<ExploreTab>
     with SingleTickerProviderStateMixin {
   int _feedIndex = 0;
+  List<VerifiedProfile> _feed = VivrMockData.discoveryFeed;
+  String? _feedbackText;
+  bool _feedbackIsVibe = false;
   late AnimationController _waveCtrl;
 
   @override
@@ -39,6 +43,17 @@ class _ExploreTabState extends State<ExploreTab>
       vsync: this,
       duration: const Duration(milliseconds: 2600),
     )..repeat();
+    _loadLiveFeed();
+  }
+
+  Future<void> _loadLiveFeed() async {
+    final live = await ApiService.getDiscoveryFeed();
+    if (mounted && live != null && live.isNotEmpty) {
+      setState(() {
+        _feed = live;
+        _feedIndex = 0;
+      });
+    }
   }
 
   @override
@@ -47,9 +62,28 @@ class _ExploreTabState extends State<ExploreTab>
     super.dispose();
   }
 
+  void _showFeedback(String text, {required bool isVibe}) {
+    setState(() {
+      _feedbackText = text;
+      _feedbackIsVibe = isVibe;
+    });
+    Future.delayed(Duration(milliseconds: isVibe ? 2200 : 1400), () {
+      if (mounted && _feedbackText == text) {
+        setState(() => _feedbackText = null);
+      }
+    });
+  }
+
   void _advanceFeed({bool sentVibe = false}) {
-    if (sentVibe && _feedIndex < VivrMockData.discoveryFeed.length) {
-      widget.onVibeSent?.call(VivrMockData.discoveryFeed[_feedIndex]);
+    if (_feedIndex < _feed.length) {
+      final target = _feed[_feedIndex];
+      ApiService.sendVibe(target.id, sentVibe ? 'vibe' : 'skip');
+      if (sentVibe) {
+        widget.onVibeSent?.call(target);
+        _showFeedback('Vibe sent to ${target.name}', isVibe: true);
+      } else {
+        _showFeedback('Skipped • Next profile', isVibe: false);
+      }
     }
     setState(() {
       _feedIndex++;
@@ -58,7 +92,7 @@ class _ExploreTabState extends State<ExploreTab>
 
   @override
   Widget build(BuildContext context) {
-    final feed = VivrMockData.discoveryFeed;
+    final feed = _feed;
     final currentProfile =
         _feedIndex < feed.length ? feed[_feedIndex] : null;
     final nextProfile =
@@ -253,6 +287,59 @@ class _ExploreTabState extends State<ExploreTab>
             ),
 
             const SizedBox(height: 14),
+
+            // ── Swipe Feedback Banner (Always Visible Above Card) ──
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 240),
+              switchInCurve: VivrCurves.velvet,
+              child: _feedbackText != null
+                  ? Padding(
+                      key: ValueKey(_feedbackText),
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: _feedbackIsVibe
+                              ? const Color(0xFF1D1529)
+                              : AppColors.obsidianCard,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: _feedbackIsVibe
+                                ? AppColors.roseGold.withValues(alpha: 0.5)
+                                : AppColors.glassBorder,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              _feedbackIsVibe
+                                  ? Icons.auto_awesome_rounded
+                                  : Icons.swap_horiz_rounded,
+                              color: _feedbackIsVibe
+                                  ? AppColors.roseGold
+                                  : AppColors.textSecondary,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              _feedbackText!,
+                              style: TextStyle(
+                                color: _feedbackIsVibe
+                                    ? Colors.white
+                                    : AppColors.textSecondary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
 
             // ── 3. Curated "Verified Presence" Card Stack with Ambient Halo ──
             if (currentProfile != null)
