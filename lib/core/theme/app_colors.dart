@@ -18,9 +18,11 @@ class AppColors {
   static const Color textMuted = Color(0xFF6B7280);
 
   // Glass
-  static const Color glassBorder = Color(0x14FFFFFF); // rgba(255,255,255,0.08)
-  static const Color glassFill = Color(0x0AFFFFFF);   // rgba(255,255,255,0.04)
-  static const Color glassHover = Color(0x26FFFFFF);  // rgba(255,255,255,0.15)
+  static const Color glassBorder = Color(0x14FFFFFF);     // rgba(255,255,255,0.08)
+  static const Color glassFill = Color(0x0AFFFFFF);       // rgba(255,255,255,0.04)
+  static const Color glassSpotlight = Color(0x09FFFFFF);  // rgba(255,255,255,0.035)
+  static const Color glassHover = Color(0x26FFFFFF);      // rgba(255,255,255,0.15)
+  static const Color tabBarBg = Color(0xD9111117);        // #111117 @ 85% opacity
 
   // Status
   static const Color success = Color(0xFF4ADE80);

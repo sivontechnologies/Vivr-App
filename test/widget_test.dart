@@ -1,30 +1,38 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:vivr/main.dart';
+import 'package:vivr/core/theme/app_theme.dart';
+import 'package:vivr/features/hub/screens/vivr_main_shell.dart';
+import 'package:vivr/features/onboarding/screens/onboarding_screen.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('Screen 3 Onboarding renders identity step cleanly', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: const OnboardingScreen(),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.textContaining('presence'), findsOneWidget);
+    expect(find.text('Woman'), findsOneWidget);
+    expect(find.text('Man'), findsOneWidget);
+    expect(find.text('Non-binary'), findsOneWidget);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  testWidgets('Screen 4 Discovery Hub renders spotlight and tabs cleanly',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: const VivrMainShell(),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('Vibe Feed'), findsOneWidget);
+    expect(find.text('Vibe Rooms'), findsOneWidget);
+    expect(find.text('Enter Vibe Room'), findsOneWidget);
+    expect(find.textContaining('Aanya, 22'), findsOneWidget);
   });
 }

@@ -1,8 +1,10 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../../core/theme/app_colors.dart';
-import '../../core/constants/app_constants.dart';
-import '../auth/screens/auth_screen.dart';
+import 'package:vivr/core/theme/app_colors.dart';
+import 'package:vivr/core/constants/app_constants.dart';
+import 'package:vivr/core/motion/vivr_curves.dart';
+import 'package:vivr/core/services/session_service.dart';
+import 'package:vivr/features/auth/screens/auth_screen.dart';
+import 'package:vivr/features/hub/screens/vivr_main_shell.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -13,19 +15,15 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with TickerProviderStateMixin {
-  // Logo fade + scale
   late AnimationController _logoController;
   late Animation<double> _logoOpacity;
   late Animation<double> _logoScale;
 
-  // Sivon text fade
   late AnimationController _sivonController;
   late Animation<double> _sivonOpacity;
 
-  // Breathing aura
   late AnimationController _auraController;
 
-  // Logo glide up (for new user transition)
   late AnimationController _glideController;
   late Animation<double> _glideOffset;
 
@@ -33,7 +31,6 @@ class _SplashScreenState extends State<SplashScreen>
   void initState() {
     super.initState();
 
-    // Logo entrance: 800ms smooth ease
     _logoController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 800),
@@ -45,7 +42,6 @@ class _SplashScreenState extends State<SplashScreen>
       CurvedAnimation(parent: _logoController, curve: Curves.easeOut),
     );
 
-    // Sivon text: fades in slightly after logo
     _sivonController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 600),
@@ -54,13 +50,11 @@ class _SplashScreenState extends State<SplashScreen>
       CurvedAnimation(parent: _sivonController, curve: Curves.easeOut),
     );
 
-    // Breathing radial aura — continuous loop
     _auraController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 4),
     )..repeat(reverse: true);
 
-    // Logo glide up for auth transition
     _glideController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 500),
@@ -73,15 +67,12 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   void _startSequence() async {
-    // Small delay then logo fades in
     await Future.delayed(const Duration(milliseconds: 200));
     _logoController.forward();
 
-    // Sivon text fades in after logo
     await Future.delayed(const Duration(milliseconds: 500));
     _sivonController.forward();
 
-    // Wait for splash duration then check session
     await Future.delayed(Duration(
       milliseconds: AppConstants.splashDuration - 700,
     ));
@@ -90,18 +81,17 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   void _navigateBasedOnSession() async {
-    // TODO: Replace with actual Supabase session check
-    // final session = Supabase.instance.client.auth.currentSession;
-    // final bool isLoggedIn = session != null;
-    const bool isLoggedIn = false; // placeholder
+    final isLoggedIn = await SessionService.isLoggedIn();
 
     if (!mounted) return;
 
     if (isLoggedIn) {
-      // Cross-fade to home
-      Navigator.of(context).pushReplacementNamed('/home');
+      final draft = await SessionService.getUserDraft();
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        VivrCurves.route(VivrMainShell(userDraft: draft)),
+      );
     } else {
-      // Logo glides up → auth sheet slides in
       await _glideController.forward();
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
@@ -132,20 +122,19 @@ class _SplashScreenState extends State<SplashScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // ── Breathing Radial Aura Background ──
+          // Breathing Aura
           AnimatedBuilder(
             animation: _auraController,
             builder: (_, __) {
-              final t = _auraController.value;
               return CustomPaint(
-                painter: _AuraPainter(animValue: t),
+                painter: _AuraPainter(animValue: _auraController.value),
               );
             },
           ),
 
-          // ── Center Content ──
+          // Center Content
           AnimatedBuilder(
-            animation: Listenable.merge([_glideController]),
+            animation: _glideController,
             builder: (_, child) {
               return Transform.translate(
                 offset: Offset(0, _glideOffset.value),
@@ -184,7 +173,7 @@ class _SplashScreenState extends State<SplashScreen>
                     builder: (_, __) {
                       return Opacity(
                         opacity: _sivonOpacity.value,
-                        child: const Text(
+                        child: Text(
                           AppConstants.sivonCredit,
                           style: TextStyle(
                             color: AppColors.textSecondary,
@@ -206,7 +195,6 @@ class _SplashScreenState extends State<SplashScreen>
   }
 }
 
-// ── Custom Aura Painter ──
 class _AuraPainter extends CustomPainter {
   final double animValue;
   _AuraPainter({required this.animValue});
@@ -215,11 +203,8 @@ class _AuraPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final cx = size.width / 2;
     final cy = size.height / 2;
-
-    // Breathing scale factor
     final scale = 0.85 + (animValue * 0.15);
 
-    // Rose aura — top-left quadrant
     final rosePaint = Paint()
       ..shader = RadialGradient(
         colors: [
@@ -232,7 +217,6 @@ class _AuraPainter extends CustomPainter {
       ));
     canvas.drawCircle(Offset(cx - 80, cy - 100), 320 * scale, rosePaint);
 
-    // Violet aura — bottom-right quadrant
     final violetPaint = Paint()
       ..shader = RadialGradient(
         colors: [

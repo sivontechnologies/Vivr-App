@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../../core/theme/app_colors.dart';
-import '../../../core/constants/app_constants.dart';
+import 'package:vivr/core/theme/app_colors.dart';
+import 'package:vivr/core/constants/app_constants.dart';
+import 'package:vivr/core/motion/vivr_curves.dart';
+import 'package:vivr/core/services/session_service.dart';
+import 'package:vivr/features/onboarding/screens/onboarding_screen.dart';
 
 class PhoneAuthSheet extends StatefulWidget {
   final VoidCallback onBack;
@@ -14,8 +17,7 @@ class PhoneAuthSheet extends StatefulWidget {
 }
 
 class _PhoneAuthSheetState extends State<PhoneAuthSheet>
-    with SingleTickerProviderStateMixin {
-  // State
+    with TickerProviderStateMixin {
   bool _otpSent = false;
   bool _isLoading = false;
   String _selectedCode = '+91';
@@ -24,13 +26,11 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
   int _resendSeconds = AppConstants.otpTimeoutSeconds;
   Timer? _resendTimer;
 
-  // Controllers
   final _phoneCtrl = TextEditingController();
   final _otpCtrl = TextEditingController();
   final _phoneFocus = FocusNode();
   final _otpFocus = FocusNode();
 
-  // Entrance animation
   late AnimationController _sheetCtrl;
   late Animation<double> _sheetOpacity;
   late Animation<Offset> _sheetSlide;
@@ -50,7 +50,6 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
     );
     _sheetCtrl.forward();
 
-    // Auto-focus phone input
     Future.delayed(const Duration(milliseconds: 200), () {
       if (mounted) _phoneFocus.requestFocus();
     });
@@ -87,10 +86,7 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
     HapticFeedback.lightImpact();
     setState(() => _isLoading = true);
 
-    await Future.delayed(const Duration(seconds: 1)); // simulate API
-
-    // TODO: Supabase phone OTP
-    // await Supabase.instance.client.auth.signInWithOtp(phone: '$_selectedCode$_phone');
+    await Future.delayed(const Duration(seconds: 1));
 
     if (!mounted) return;
     setState(() {
@@ -108,15 +104,15 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
     HapticFeedback.mediumImpact();
     setState(() => _isLoading = true);
 
-    await Future.delayed(const Duration(seconds: 1)); // simulate verify
-
-    // TODO: Supabase OTP verify
-    // await Supabase.instance.client.auth.verifyOTP(phone: '$_selectedCode$_phone', token: _otp, type: OtpType.sms);
+    await Future.delayed(const Duration(seconds: 1));
 
     if (!mounted) return;
     setState(() => _isLoading = false);
-    // Navigate to home / onboarding
-    Navigator.of(context).pushReplacementNamed('/home');
+    await SessionService.setLoggedIn(true);
+    if (!mounted) return;
+    Navigator.of(context).push(
+      VivrCurves.route(const OnboardingScreen()),
+    );
   }
 
   @override
@@ -126,12 +122,7 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
       child: FadeTransition(
         opacity: _sheetOpacity,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            0,
-            20,
-            MediaQuery.of(context).viewInsets.bottom,
-          ),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
           child: Container(
             decoration: BoxDecoration(
               color: AppColors.glassFill,
@@ -139,7 +130,7 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
                 topLeft: Radius.circular(32),
                 topRight: Radius.circular(32),
               ),
-              border: const Border(
+              border: Border(
                 top: BorderSide(color: AppColors.glassBorder, width: 1),
                 left: BorderSide(color: AppColors.glassBorder, width: 1),
                 right: BorderSide(color: AppColors.glassBorder, width: 1),
@@ -150,9 +141,11 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
                 topLeft: Radius.circular(32),
                 topRight: Radius.circular(32),
               ),
-              child: Padding(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Header row
@@ -175,7 +168,7 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(color: AppColors.glassBorder),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.arrow_back_ios_new_rounded,
                               color: AppColors.textSecondary,
                               size: 15,
@@ -188,7 +181,7 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
                           child: Text(
                             _otpSent ? 'Enter OTP' : 'Your Phone Number',
                             key: ValueKey(_otpSent),
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.textPrimary,
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
@@ -208,7 +201,7 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
                             ? 'We sent a 6-digit code to\n$_selectedCode ${'•' * 6}${_phone.substring(_phone.length > 4 ? _phone.length - 4 : 0)}'
                             : 'We\'ll send you a one-time verification code.',
                         key: ValueKey(_otpSent),
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 13,
                           height: 1.5,
@@ -218,30 +211,17 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
 
                     const SizedBox(height: 28),
 
-                    // ── Phone Input ──
+                    // Phone Input
                     if (!_otpSent)
-                      _PhoneInput(
-                        controller: _phoneCtrl,
-                        focusNode: _phoneFocus,
-                        selectedCode: _selectedCode,
-                        onCodeChanged: (code) => setState(() => _selectedCode = code),
-                        onPhoneChanged: (p) => setState(() => _phone = p),
-                      ),
+                      _buildPhoneInput(),
 
-                    // ── OTP Input ──
+                    // OTP Input
                     if (_otpSent)
-                      _OtpInput(
-                        controller: _otpCtrl,
-                        focusNode: _otpFocus,
-                        onCompleted: (otp) {
-                          setState(() => _otp = otp);
-                          _verifyOtp();
-                        },
-                      ),
+                      _buildOtpInput(),
 
                     const SizedBox(height: 24),
 
-                    // ── CTA Button ──
+                    // CTA Button
                     if (!_otpSent)
                       _GradientCTAButton(
                         label: 'Send Verification Code',
@@ -257,22 +237,16 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
                         enabled: _otp.length >= AppConstants.otpLength,
                         onTap: _verifyOtp,
                       ),
-
                       const SizedBox(height: 16),
-
-                      // Resend
                       Center(
                         child: _resendSeconds > 0
                             ? Text(
                                 'Resend code in ${_resendSeconds}s',
-                                style: const TextStyle(
-                                  color: AppColors.textMuted,
-                                  fontSize: 13,
-                                ),
+                                style: TextStyle(color: AppColors.textMuted, fontSize: 13),
                               )
                             : GestureDetector(
                                 onTap: _sendOtp,
-                                child: const Text(
+                                child: Text(
                                   'Resend Code',
                                   style: TextStyle(
                                     color: AppColors.electricViolet,
@@ -292,26 +266,8 @@ class _PhoneAuthSheetState extends State<PhoneAuthSheet>
       ),
     );
   }
-}
 
-// ── Phone Input Widget ──
-class _PhoneInput extends StatelessWidget {
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final String selectedCode;
-  final ValueChanged<String> onCodeChanged;
-  final ValueChanged<String> onPhoneChanged;
-
-  const _PhoneInput({
-    required this.controller,
-    required this.focusNode,
-    required this.selectedCode,
-    required this.onCodeChanged,
-    required this.onPhoneChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildPhoneInput() {
     return Container(
       height: 60,
       decoration: BoxDecoration(
@@ -321,15 +277,14 @@ class _PhoneInput extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // Country code selector
           GestureDetector(
             onTap: () {
               HapticFeedback.lightImpact();
-              _showCountryPicker(context, onCodeChanged);
+              _showCountryPicker();
             },
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 border: Border(
                   right: BorderSide(color: AppColors.glassBorder),
                 ),
@@ -337,39 +292,37 @@ class _PhoneInput extends StatelessWidget {
               child: Row(
                 children: [
                   Text(
-                    selectedCode,
-                    style: const TextStyle(
+                    _selectedCode,
+                    style: TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(width: 4),
-                  const Icon(Icons.keyboard_arrow_down_rounded,
+                  Icon(Icons.keyboard_arrow_down_rounded,
                       color: AppColors.textMuted, size: 18),
                 ],
               ),
             ),
           ),
-
-          // Phone number field
           Expanded(
             child: TextField(
-              controller: controller,
-              focusNode: focusNode,
+              controller: _phoneCtrl,
+              focusNode: _phoneFocus,
               keyboardType: TextInputType.phone,
               inputFormatters: [
                 FilteringTextInputFormatter.digitsOnly,
                 LengthLimitingTextInputFormatter(10),
               ],
-              onChanged: onPhoneChanged,
-              style: const TextStyle(
+              onChanged: (v) => setState(() => _phone = v),
+              style: TextStyle(
                 color: AppColors.textPrimary,
                 fontSize: 18,
                 fontWeight: FontWeight.w500,
                 letterSpacing: 1.5,
               ),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: '00000 00000',
                 hintStyle: TextStyle(
                   color: AppColors.textMuted,
@@ -378,7 +331,7 @@ class _PhoneInput extends StatelessWidget {
                   fontWeight: FontWeight.w400,
                 ),
                 border: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(horizontal: 16),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
               ),
               cursorColor: AppColors.electricViolet,
             ),
@@ -388,7 +341,7 @@ class _PhoneInput extends StatelessWidget {
     );
   }
 
-  void _showCountryPicker(BuildContext context, ValueChanged<String> onSelect) {
+  void _showCountryPicker() {
     final codes = ['+91', '+1', '+44', '+61', '+971', '+65', '+81', '+49'];
     showModalBottomSheet(
       context: context,
@@ -400,42 +353,29 @@ class _PhoneInput extends StatelessWidget {
         shrinkWrap: true,
         itemCount: codes.length,
         itemBuilder: (_, i) => ListTile(
-          title: Text(codes[i], style: const TextStyle(color: AppColors.textPrimary)),
+          title: Text(codes[i], style: TextStyle(color: AppColors.textPrimary)),
           onTap: () {
-            onSelect(codes[i]);
+            setState(() => _selectedCode = codes[i]);
             Navigator.pop(context);
           },
         ),
       ),
     );
   }
-}
 
-// ── OTP Input Widget ──
-class _OtpInput extends StatelessWidget {
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final ValueChanged<String> onCompleted;
-
-  const _OtpInput({
-    required this.controller,
-    required this.focusNode,
-    required this.onCompleted,
-  });
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildOtpInput() {
     return TextField(
-      controller: controller,
-      focusNode: focusNode,
+      controller: _otpCtrl,
+      focusNode: _otpFocus,
       keyboardType: TextInputType.number,
       textAlign: TextAlign.center,
       maxLength: AppConstants.otpLength,
       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
       onChanged: (v) {
-        if (v.length == AppConstants.otpLength) onCompleted(v);
+        setState(() => _otp = v);
+        if (v.length == AppConstants.otpLength) _verifyOtp();
       },
-      style: const TextStyle(
+      style: TextStyle(
         color: AppColors.textPrimary,
         fontSize: 28,
         fontWeight: FontWeight.w700,
@@ -444,7 +384,7 @@ class _OtpInput extends StatelessWidget {
       decoration: InputDecoration(
         counterText: '',
         hintText: '------',
-        hintStyle: const TextStyle(
+        hintStyle: TextStyle(
           color: AppColors.textMuted,
           letterSpacing: 12,
           fontSize: 28,
@@ -453,15 +393,15 @@ class _OtpInput extends StatelessWidget {
         fillColor: const Color(0xFF1A1A24),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: AppColors.glassBorder),
+          borderSide: BorderSide(color: AppColors.glassBorder),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: AppColors.glassBorder),
+          borderSide: BorderSide(color: AppColors.glassBorder),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: AppColors.electricViolet, width: 1.5),
+          borderSide: BorderSide(color: AppColors.electricViolet, width: 1.5),
         ),
         contentPadding: const EdgeInsets.symmetric(vertical: 18),
       ),
@@ -470,7 +410,6 @@ class _OtpInput extends StatelessWidget {
   }
 }
 
-// ── Gradient CTA Button ──
 class _GradientCTAButton extends StatefulWidget {
   final String label;
   final bool isLoading;
@@ -489,7 +428,7 @@ class _GradientCTAButton extends StatefulWidget {
 }
 
 class _GradientCTAButtonState extends State<_GradientCTAButton>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late AnimationController _pressCtrl;
   late Animation<double> _scale;
 

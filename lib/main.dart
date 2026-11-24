@@ -4,6 +4,8 @@ import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/constants/app_constants.dart';
 import 'features/splash/screens/splash_screen.dart';
+import 'features/onboarding/screens/onboarding_screen.dart';
+import 'features/hub/screens/vivr_main_shell.dart';
 
 // TODO: Uncomment when Supabase keys are ready
 // import 'package:supabase_flutter/supabase_flutter.dart';
@@ -48,7 +50,8 @@ class VivrApp extends StatelessWidget {
       home: const SplashScreen(),
       routes: {
         '/splash': (_) => const SplashScreen(),
-        // '/home': (_) => const HomeScreen(), // Add when built
+        '/onboarding': (_) => const OnboardingScreen(),
+        '/home': (_) => const VivrMainShell(),
       },
     );
   }

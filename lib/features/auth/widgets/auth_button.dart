@@ -25,12 +25,12 @@ class AuthButton extends StatefulWidget {
 }
 
 class _AuthButtonState extends State<AuthButton>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late AnimationController _pressCtrl;
   late Animation<double> _scaleAnim;
 
-  // Shimmer for gradient button
-  late AnimationController? _shimmerCtrl;
+  // Shimmer for gradient button (only created for gradient type)
+  AnimationController? _shimmerCtrl;
 
   @override
   void initState() {
@@ -147,6 +147,7 @@ class _GradientButton extends StatelessWidget {
             ],
           ),
           child: Stack(
+            fit: StackFit.expand,
             children: [
               child!,
               // Shimmer sweep
@@ -284,9 +285,52 @@ class _ButtonContent extends StatelessWidget {
             ),
           ),
           const Spacer(),
-          const SizedBox(width: 20), // balance icon on left
+          const SizedBox(width: 34), // balance icon on left
         ],
       ),
+    );
+  }
+}
+
+// ── Circular brand logo badge (Google / Apple / Phone) ──
+class AuthLogoBadge extends StatelessWidget {
+  final String? assetPath;
+  final IconData? icon;
+  final Color background;
+  final Color iconColor;
+  final double padding;
+  final Color? tint;
+
+  const AuthLogoBadge({
+    super.key,
+    this.assetPath,
+    this.icon,
+    this.background = Colors.white,
+    this.iconColor = Colors.black,
+    this.padding = 7,
+    this.tint,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 34,
+      height: 34,
+      padding: EdgeInsets.all(padding),
+      decoration: BoxDecoration(
+        color: background,
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.25),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: assetPath != null
+          ? Image.asset(assetPath!, fit: BoxFit.contain, filterQuality: FilterQuality.high, color: tint)
+          : Icon(icon, color: iconColor, size: 18),
     );
   }
 }
