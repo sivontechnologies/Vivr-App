@@ -5,10 +5,12 @@ import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
+import 'package:vivr/core/widgets/vivr_photo.dart';
 import 'package:vivr/core/widgets/vivr_curved_header.dart';
 import 'package:vivr/features/hub/screens/chat_thread_screen.dart';
 import 'package:vivr/features/hub/screens/video_call_screen.dart';
 import 'package:vivr/features/hub/state/chat_store.dart';
+import 'package:vivr/features/hub/widgets/vivr_paywall_sheet.dart';
 
 class ChatsTab extends StatelessWidget {
   final ChatStore store;
@@ -26,14 +28,22 @@ class ChatsTab extends StatelessWidget {
       context,
       _VibeCompatSheet(
         profile: p,
-        onStart: (sheetCtx) {
+        onStart: (sheetCtx) async {
           final nav = Navigator.of(context);
           Navigator.of(sheetCtx).pop();
-          final t = store.startChat(p);
+          final t = await store.startChat(p);
           if (t != null) {
             nav.push(VivrCurves.route(ChatThreadScreen(store: store, thread: t)));
-          } else {
-            _showSlotsSheet(context, pending: p);
+          } else if (context.mounted) {
+            if (store.maxSlots < 15) {
+              VivrPaywallSheet.show(
+                context,
+                reason:
+                    'You reached your ${store.maxSlots} active chats limit. Upgrade to Vivr Club (8 chats) or VIP (15 chats).',
+              );
+            } else {
+              _showSlotsSheet(context, pending: p);
+            }
           }
         },
       ),
@@ -47,11 +57,11 @@ class ChatsTab extends StatelessWidget {
         store: store,
         pending: pending,
         onOpen: (t) => _openThread(context, t),
-        onFreed: (sheetCtx) {
+        onFreed: (sheetCtx) async {
           final nav = Navigator.of(context);
           Navigator.of(sheetCtx).pop();
           if (pending != null) {
-            final t = store.startChat(pending);
+            final t = await store.startChat(pending);
             if (t != null) {
               nav.push(VivrCurves.route(ChatThreadScreen(store: store, thread: t)));
             }
@@ -71,7 +81,7 @@ class ChatsTab extends StatelessWidget {
         return VivrCurvedHeaderPage(
           subtitle: 'Vivr • Intentional Spaces',
           title: 'Conversations',
-          trailing: _SlotsPill(used: active.length),
+          trailing: _SlotsPill(used: active.length, maxSlots: store.maxSlots),
           body: Stack(
             children: [
               ListView(
@@ -117,8 +127,19 @@ class ChatsTab extends StatelessWidget {
                       separatorBuilder: (_, __) => const SizedBox(width: 16),
                       itemBuilder: (_, i) {
                         final p = store.sparks[i];
+                        final blurred = !store.unblurredSparks;
                         return VelvetPress(
-                          onTap: () => _openSpark(context, p),
+                          onTap: () {
+                            if (blurred) {
+                              VivrPaywallSheet.show(
+                                context,
+                                reason:
+                                    'Upgrade to Vivr Club to see everyone who caught your vibe without blur.',
+                              );
+                            } else {
+                              _openSpark(context, p);
+                            }
+                          },
                           child: SizedBox(
                             width: 72,
                             child: Column(
@@ -139,18 +160,42 @@ class ChatsTab extends StatelessWidget {
                                     ),
                                     child: ClipRRect(
                                       borderRadius: BorderRadius.circular(22),
-                                      child: Image.asset(
-                                        p.photos.first,
-                                        fit: BoxFit.cover,
-                                        width: double.infinity,
-                                        height: double.infinity,
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          ImageFiltered(
+                                            imageFilter: ImageFilter.blur(
+                                              sigmaX: blurred ? 11 : 0,
+                                              sigmaY: blurred ? 11 : 0,
+                                            ),
+                                            child: VivrPhoto(
+                                              p.photos.first,
+                                              fit: BoxFit.cover,
+                                              width: double.infinity,
+                                              height: double.infinity,
+                                            ),
+                                          ),
+                                          if (blurred)
+                                            Container(
+                                              color: Colors.black
+                                                  .withValues(alpha: 0.25),
+                                              alignment: Alignment.center,
+                                              child: const Icon(
+                                                Icons.lock_rounded,
+                                                color: Colors.white,
+                                                size: 18,
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                     ),
                                   ),
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  p.name,
+                                  blurred ? 'Secret Vibe' : p.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     color: AppColors.textPrimary,
                                     fontSize: 12.5,
@@ -180,7 +225,7 @@ class ChatsTab extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${active.length} / ${ChatStore.maxSlots} slots',
+                  '${active.length} / ${store.maxSlots} slots',
                   style: const TextStyle(
                       color: AppColors.textSecondary, fontSize: 11.5),
                 ),
@@ -201,7 +246,7 @@ class ChatsTab extends StatelessWidget {
                     ),
                   ),
                 )),
-            for (int i = active.length; i < ChatStore.maxSlots; i++)
+            for (int i = active.length; i < store.maxSlots; i++)
               Container(
                 height: 66,
                 margin: const EdgeInsets.only(bottom: 10),
@@ -336,7 +381,8 @@ Future<void> _sheet(BuildContext context, Widget child) {
 
 class _SlotsPill extends StatelessWidget {
   final int used;
-  const _SlotsPill({required this.used});
+  final int maxSlots;
+  const _SlotsPill({required this.used, required this.maxSlots});
 
   @override
   Widget build(BuildContext context) {
@@ -352,7 +398,7 @@ class _SlotsPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ...List.generate(ChatStore.maxSlots, (i) {
+          ...List.generate(maxSlots > 5 ? 5 : maxSlots, (i) {
             final filled = i < used;
             return AnimatedContainer(
               duration: const Duration(milliseconds: 360),
@@ -378,7 +424,7 @@ class _SlotsPill extends StatelessWidget {
           }),
           const SizedBox(width: 6),
           Text(
-            '$used / ${ChatStore.maxSlots} Active Chats',
+            '$used / $maxSlots Active Chats',
             style: const TextStyle(
               color: AppColors.textPrimary,
               fontSize: 11.5,
@@ -423,7 +469,7 @@ class _ChatRow extends StatelessWidget {
             Stack(
               children: [
                 ClipOval(
-                  child: Image.asset(p.photos.first,
+                  child: VivrPhoto(p.photos.first,
                       width: 50, height: 50, fit: BoxFit.cover),
                 ),
                 Positioned(
@@ -553,7 +599,7 @@ class _VibeCompatSheet extends StatelessWidget {
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(28),
-          child: Image.asset(profile.photos.first,
+          child: VivrPhoto(profile.photos.first,
               width: 92, height: 92, fit: BoxFit.cover),
         ),
         const SizedBox(height: 14),
@@ -672,7 +718,7 @@ class _SlotsSheetState extends State<_SlotsSheet> {
       key: const ValueKey('confirm'),
       children: [
         ClipOval(
-          child: Image.asset(t.profile.photos.first,
+          child: VivrPhoto(t.profile.photos.first,
               width: 64, height: 64, fit: BoxFit.cover),
         ),
         const SizedBox(height: 14),
@@ -784,7 +830,7 @@ class _SlotsSheetState extends State<_SlotsSheet> {
               child: Row(
                 children: [
                   ClipOval(
-                    child: Image.asset(t.profile.photos.first,
+                    child: VivrPhoto(t.profile.photos.first,
                         width: 40, height: 40, fit: BoxFit.cover),
                   ),
                   const SizedBox(width: 10),
@@ -877,7 +923,7 @@ class _ArchivedSheetState extends State<_ArchivedSheet> {
   ChatStore get store => widget.store;
 
   Widget _avatar(ChatThread t, double size) => ClipOval(
-        child: Image.asset(t.profile.photos.first,
+        child: VivrPhoto(t.profile.photos.first,
             width: size, height: size, fit: BoxFit.cover),
       );
 
@@ -901,8 +947,8 @@ class _ArchivedSheetState extends State<_ArchivedSheet> {
         const SizedBox(height: 6),
         Text(
           full
-              ? 'All 3 slots are full. Archive another chat first to make room.'
-              : 'This moves the chat back into an active slot (${store.active.length + 1} / ${ChatStore.maxSlots}).',
+              ? 'All ${store.maxSlots} slots are full. Upgrade or archive another chat first.'
+              : 'This moves the chat back into an active slot (${store.active.length + 1} / ${store.maxSlots}).',
           textAlign: TextAlign.center,
           style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
         ),

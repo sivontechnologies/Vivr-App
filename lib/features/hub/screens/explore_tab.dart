@@ -4,13 +4,17 @@ import 'package:flutter/services.dart';
 import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
 import 'package:vivr/core/services/api_service.dart';
+import 'package:vivr/core/services/subscription_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
+import 'package:vivr/core/widgets/vivr_photo.dart';
 import 'package:vivr/core/widgets/vivr_curved_header.dart';
 import 'package:vivr/features/hub/screens/blind_vibe_call_screen.dart';
 import 'package:vivr/features/hub/widgets/verified_presence_card.dart';
 import 'package:vivr/features/hub/widgets/vibe_room_modal.dart';
+import 'package:vivr/features/hub/widgets/vibe_share_card_sheet.dart';
 import 'package:vivr/features/hub/widgets/video_date_sheet.dart';
+import 'package:vivr/features/hub/widgets/vivr_paywall_sheet.dart';
 
 class ExploreTab extends StatefulWidget {
   final ValueChanged<VerifiedProfile>? onVibeSent;
@@ -31,7 +35,10 @@ class ExploreTab extends StatefulWidget {
 class _ExploreTabState extends State<ExploreTab>
     with SingleTickerProviderStateMixin {
   int _feedIndex = 0;
-  List<VerifiedProfile> _feed = VivrMockData.discoveryFeed;
+  List<VerifiedProfile> _feed = [];
+  int _liveBlindCount = 0;
+  VibeRoomPreview? _firstRoom;
+  bool _loadingFeed = true;
   String? _feedbackText;
   bool _feedbackIsVibe = false;
   late AnimationController _waveCtrl;
@@ -47,13 +54,22 @@ class _ExploreTabState extends State<ExploreTab>
   }
 
   Future<void> _loadLiveFeed() async {
-    final live = await ApiService.getDiscoveryFeed();
-    if (mounted && live != null && live.isNotEmpty) {
-      setState(() {
-        _feed = live;
-        _feedIndex = 0;
-      });
-    }
+    setState(() => _loadingFeed = true);
+    final results = await Future.wait([
+      ApiService.getDiscoveryFeed(),
+      ApiService.getVibeRooms(),
+    ]);
+    if (!mounted) return;
+    final live = results[0] as List<VerifiedProfile>?;
+    final rooms = results[1] as List<VibeRoomPreview>?;
+    final count = (rooms ?? []).fold<int>(0, (sum, r) => sum + r.activeCount);
+    setState(() {
+      _loadingFeed = false;
+      _feed = live ?? [];
+      _feedIndex = 0;
+      _liveBlindCount = count;
+      if (rooms != null && rooms.isNotEmpty) _firstRoom = rooms.first;
+    });
   }
 
   @override
@@ -74,20 +90,38 @@ class _ExploreTabState extends State<ExploreTab>
     });
   }
 
-  void _advanceFeed({bool sentVibe = false}) {
+  Future<void> _advanceFeed({bool sentVibe = false}) async {
     if (_feedIndex < _feed.length) {
       final target = _feed[_feedIndex];
-      ApiService.sendVibe(target.id, sentVibe ? 'vibe' : 'skip');
+      setState(() {
+        _feedIndex++;
+      });
+      final mutual = await ApiService.sendVibe(
+        target.id,
+        sentVibe ? 'vibe' : 'skip',
+      );
       if (sentVibe) {
         widget.onVibeSent?.call(target);
-        _showFeedback('Vibe sent to ${target.name}', isVibe: true);
+        if (mutual) {
+          widget.onMutualChatAdded?.call(target);
+          _showFeedback(
+            'Mutual Vibe with ${target.name}! Added to Sparks',
+            isVibe: true,
+          );
+          if (mounted) {
+            VibeUnlockedModal.show(
+              context,
+              partner: target,
+              onSayHello: widget.onOpenChats,
+            );
+          }
+        } else {
+          _showFeedback('Vibe sent to ${target.name}', isVibe: true);
+        }
       } else {
         _showFeedback('Skipped • Next profile', isVibe: false);
       }
     }
-    setState(() {
-      _feedIndex++;
-    });
   }
 
   @override
@@ -182,12 +216,12 @@ class _ExploreTabState extends State<ExploreTab>
                     ),
                   ),
                   const SizedBox(width: 9),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      '142 verified live tonight  •  Noida & Delhi NCR',
+                      '${_feed.length} verified in your pool tonight',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
+                      style: const TextStyle(
                         color: AppColors.textSecondary,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -209,12 +243,30 @@ class _ExploreTabState extends State<ExploreTab>
             // ── 1. Luminous Spotlight: "2-Minute Blind Vibe Room" ──
             _BlindVibeSpotlightCard(
               waveAnimation: _waveCtrl,
-              onEnterRoom: () => BlindVibeCallScreen.open(
-                context,
-                room: VivrMockData.vibeRooms.first,
-                onMutualChatAdded: widget.onMutualChatAdded,
-                onOpenChats: widget.onOpenChats,
-              ),
+              liveCount: _liveBlindCount,
+              onEnterRoom: () async {
+                final gate = await ApiService.startBlindCall();
+                if (!context.mounted) return;
+                if (gate['code'] == 'UPGRADE_REQUIRED') {
+                  await VivrPaywallSheet.show(
+                    context,
+                    reason: gate['message']?.toString(),
+                  );
+                  return;
+                }
+                if (gate['entitlements'] is Map<String, dynamic>) {
+                  SubscriptionService.instance.updateFromJson(
+                    gate['entitlements'] as Map<String, dynamic>,
+                  );
+                }
+                await BlindVibeCallScreen.open(
+                  context,
+                  room: _firstRoom ?? VivrMockData.vibeRooms.first,
+                  onMutualChatAdded: widget.onMutualChatAdded,
+                  onOpenChats: widget.onOpenChats,
+                );
+                _loadLiveFeed();
+              },
             ),
 
             const SizedBox(height: 26),
@@ -342,7 +394,14 @@ class _ExploreTabState extends State<ExploreTab>
             ),
 
             // ── 3. Curated "Verified Presence" Card Stack with Ambient Halo ──
-            if (currentProfile != null)
+            if (_loadingFeed)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 64),
+                child: Center(
+                  child: CircularProgressIndicator(color: AppColors.roseGold),
+                ),
+              )
+            else if (currentProfile != null)
               Stack(
                 alignment: Alignment.topCenter,
                 clipBehavior: Clip.none,
@@ -400,7 +459,7 @@ class _ExploreTabState extends State<ExploreTab>
                                 ),
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(27),
-                                  child: Image.asset(
+                                  child: VivrPhoto(
                                     nextProfile.photos.first,
                                     fit: BoxFit.cover,
                                   ),
@@ -443,7 +502,7 @@ class _ExploreTabState extends State<ExploreTab>
               _EmptyFeedCard(
                 onReset: () {
                   HapticFeedback.lightImpact();
-                  setState(() => _feedIndex = 0);
+                  _loadLiveFeed();
                 },
               ),
           ],
@@ -455,10 +514,12 @@ class _ExploreTabState extends State<ExploreTab>
 
 class _BlindVibeSpotlightCard extends StatelessWidget {
   final Animation<double> waveAnimation;
+  final int liveCount;
   final VoidCallback onEnterRoom;
 
   const _BlindVibeSpotlightCard({
     required this.waveAnimation,
+    required this.liveCount,
     required this.onEnterRoom,
   });
 
@@ -625,7 +686,7 @@ class _BlindVibeSpotlightCard extends StatelessWidget {
                                   child: ImageFiltered(
                                     imageFilter: ImageFilter.blur(
                                         sigmaX: 3, sigmaY: 3),
-                                    child: Image.asset(
+                                    child: VivrPhoto(
                                       previewPhotos[i].photos.first,
                                       fit: BoxFit.cover,
                                     ),
@@ -637,9 +698,9 @@ class _BlindVibeSpotlightCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      const Text(
-                        '+38 inside right now',
-                        style: TextStyle(
+                      Text(
+                        '$liveCount inside right now',
+                        style: const TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
@@ -716,7 +777,7 @@ class _EmptyFeedCard extends StatelessWidget {
             width: 210,
             child: VelvetGradientButton(
               height: 46,
-              label: 'Replay Verified Pool',
+              label: 'Refresh Verified Pool',
               onTap: onReset,
             ),
           ),

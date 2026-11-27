@@ -1,10 +1,12 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
+import 'package:vivr/core/widgets/vivr_photo.dart';
 
 class StepPhotosCard extends StatefulWidget {
   final OnboardingDraft draft;
@@ -36,38 +38,97 @@ class _StepPhotosCardState extends State<StepPhotosCard> {
     widget.onChanged();
   }
 
+  final ImagePicker _picker = ImagePicker();
+
+  Future<void> _pickImage(int slotIndex, ImageSource source) async {
+    try {
+      final picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 72,
+        maxWidth: 1080,
+      );
+      if (picked == null || !mounted) return;
+      setState(() {
+        widget.draft.photos[slotIndex] = picked.path;
+      });
+      widget.onChanged();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not access photos. Please check permissions.'),
+          backgroundColor: AppColors.obsidianCard,
+        ),
+      );
+    }
+  }
+
   void _openPhotoPicker(int slotIndex) {
     HapticFeedback.lightImpact();
+    final hasExisting = widget.draft.photos[slotIndex] != null;
+    if (!hasExisting) {
+      // Empty slot: open phone Gallery directly
+      _pickImage(slotIndex, ImageSource.gallery);
+      return;
+    }
+
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => _SampleGallerySheet(
-        slotIndex: slotIndex,
-        hasExisting: widget.draft.photos[slotIndex] != null,
-        onSelectPhoto: (assetPath) {
-          setState(() {
-            widget.draft.photos[slotIndex] = assetPath;
-          });
-          widget.onChanged();
-          Navigator.pop(context);
-        },
-        onFillAll: () {
-          setState(() {
-            for (var i = 0; i < 3; i++) {
-              widget.draft.photos[i] = VivrMockData.sampleGalleryPhotos[i];
-            }
-          });
-          widget.onChanged();
-          Navigator.pop(context);
-        },
-        onRemove: () {
-          setState(() {
-            widget.draft.photos[slotIndex] = null;
-          });
-          widget.onChanged();
-          Navigator.pop(context);
-        },
+      backgroundColor: AppColors.obsidianCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 14),
+              ListTile(
+                leading: const Icon(Icons.photo_library_rounded,
+                    color: AppColors.roseGold),
+                title: const Text('Choose from Gallery',
+                    style: TextStyle(color: AppColors.textPrimary)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickImage(slotIndex, ImageSource.gallery);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.camera_alt_rounded,
+                    color: AppColors.textPrimary),
+                title: const Text('Take a Photo',
+                    style: TextStyle(color: AppColors.textPrimary)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickImage(slotIndex, ImageSource.camera);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline_rounded,
+                    color: AppColors.error),
+                title: const Text('Remove Photo',
+                    style: TextStyle(color: AppColors.error)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(() {
+                    widget.draft.photos[slotIndex] = null;
+                  });
+                  widget.onChanged();
+                },
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -315,7 +376,7 @@ class _BentoPhotoSlot extends StatelessWidget {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(18),
-            child: Image.asset(assetPath!, fit: BoxFit.cover),
+            child: VivrPhoto(assetPath, fit: BoxFit.cover),
           ),
         ),
       ),
@@ -343,7 +404,7 @@ class _FilledPhotoContent extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        Image.asset(assetPath, fit: BoxFit.cover),
+        VivrPhoto(assetPath, fit: BoxFit.cover),
         // Subtle top-right corner drag/reorder handle
         Positioned(
           top: 10,

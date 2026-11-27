@@ -3,10 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
+import 'package:vivr/core/services/api_service.dart';
+import 'package:vivr/core/services/notification_service.dart';
+import 'package:vivr/core/services/session_service.dart';
+import 'package:vivr/core/services/subscription_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
 import 'package:vivr/features/hub/screens/chats_tab.dart';
+import 'package:vivr/features/hub/screens/edit_profile_page.dart';
 import 'package:vivr/features/hub/screens/explore_tab.dart';
+import 'package:vivr/features/hub/screens/legal_info_pages.dart';
 import 'package:vivr/features/hub/screens/profile_tab.dart';
 import 'package:vivr/features/hub/screens/vibe_rooms_tab.dart';
 import 'package:vivr/features/hub/state/chat_store.dart';
@@ -23,7 +29,9 @@ class VivrMainShell extends StatefulWidget {
 
 class _VivrMainShellState extends State<VivrMainShell> {
   int _tabIndex = 0;
-  late final OnboardingDraft _draft;
+  DateTime? _lastBackPressAt;
+  late OnboardingDraft _draft;
+  List<String> _inviteCodes = const [];
   final List<VerifiedProfile> _likedProfiles = [];
   final ChatStore _chatStore = ChatStore();
 
@@ -31,6 +39,90 @@ class _VivrMainShellState extends State<VivrMainShell> {
   void initState() {
     super.initState();
     _draft = widget.userDraft ?? OnboardingDraft();
+    _loadMyProfile();
+    NotificationService.syncToken();
+    NotificationService.setOnRoute(_handleNotificationRoute);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await TermsAcceptanceDialog.showIfNeeded(context);
+      if (!mounted) return;
+      if (await SessionService.needsWeeklySelfieReverify() && mounted) {
+        await LiveSelfieReverifyPage.show(
+          context,
+          draft: _draft,
+          compulsoryWeekly: true,
+        );
+      }
+    });
+  }
+
+  void _handleNotificationRoute(String screen, Map<String, dynamic> data) {
+    if (!mounted) return;
+    int? targetTab;
+    switch (screen) {
+      case 'explore':
+        targetTab = 0;
+        break;
+      case 'vibe_rooms':
+        targetTab = 1;
+        break;
+      case 'sparks':
+        targetTab = 2;
+        _chatStore.syncFromBackend(silent: true);
+        break;
+      case 'chat':
+        targetTab = 3;
+        _chatStore.syncFromBackend(silent: true);
+        break;
+    }
+    if (targetTab != null) {
+      setState(() => _tabIndex = targetTab!);
+    }
+  }
+
+  Future<void> _loadMyProfile() async {
+    SubscriptionService.instance.refresh();
+    if (widget.userDraft == null) {
+      final cached = await SessionService.getUserDraft();
+      if (mounted) {
+        setState(() => _draft = cached);
+      }
+    }
+    final user = await ApiService.getMyProfile();
+    if (!mounted || user == null) return;
+    final rawCodes = (user['invite_codes'] as List?)?.cast<String>() ?? [];
+    final rawPhotos = (user['photos'] as List?)?.cast<String>() ?? [];
+    final age = (user['age'] as num?)?.toInt();
+
+    setState(() {
+      if ((user['name'] ?? '').toString().isNotEmpty &&
+          user['name'] != 'New Member') {
+        _draft.firstName = user['name'].toString();
+      }
+      if ((user['city'] ?? '').toString().isNotEmpty) {
+        _draft.city = user['city'].toString();
+      }
+      if ((user['vibe_prompt'] ?? user['bio'] ?? '').toString().isNotEmpty) {
+        _draft.vibePrompt = (user['vibe_prompt'] ?? user['bio']).toString();
+      }
+      _draft.selfieVerified = user['selfie_verified'] == true;
+      if (age != null) {
+        _draft.serverAge = age;
+      }
+      for (var i = 0; i < 3; i++) {
+        _draft.photos[i] = i < rawPhotos.length ? rawPhotos[i] : null;
+      }
+      if (rawCodes.isNotEmpty) {
+        _inviteCodes = rawCodes;
+      }
+    });
+    SessionService.saveUserDraft(_draft);
+  }
+
+  @override
+  void dispose() {
+    _chatStore.dispose();
+    super.dispose();
   }
 
   void _onVibeSent(VerifiedProfile profile) {
@@ -63,10 +155,50 @@ class _VivrMainShellState extends State<VivrMainShell> {
         onOpenChats: _onOpenChats,
       ),
       ChatsTab(store: _chatStore),
-      ProfileTab(draft: _draft),
+      ProfileTab(
+        draft: _draft,
+        inviteCodes: _inviteCodes,
+        onProfileUpdated: () => setState(() {}),
+      ),
     ];
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_tabIndex != 0) {
+          HapticFeedback.selectionClick();
+          setState(() => _tabIndex = 0);
+          return;
+        }
+        final now = DateTime.now();
+        if (_lastBackPressAt != null &&
+            now.difference(_lastBackPressAt!) < const Duration(seconds: 2)) {
+          SystemNavigator.pop();
+          return;
+        }
+        _lastBackPressAt = now;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              backgroundColor: AppColors.obsidianCard,
+              behavior: SnackBarBehavior.floating,
+              margin: const EdgeInsets.fromLTRB(24, 0, 24, 100),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: AppColors.glassBorder),
+              ),
+              content: const Text(
+                'Press back again to exit Vivr',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.textPrimary, fontSize: 13),
+              ),
+              duration: const Duration(milliseconds: 1800),
+            ),
+          );
+      },
+      child: Scaffold(
       backgroundColor: AppColors.obsidian,
       body: Stack(
         fit: StackFit.expand,
@@ -130,7 +262,12 @@ class _VivrMainShellState extends State<VivrMainShell> {
                           icon: Icons.chat_bubble_outline_rounded,
                           activeIcon: Icons.chat_bubble_rounded,
                           label: 'Chats',
-                          badgeText: '${_chatStore.active.length}/3',
+                          badgeText: _chatStore.totalUnreadCount > 0
+                              ? (_chatStore.totalUnreadCount > 9
+                                  ? '9+'
+                                  : '${_chatStore.totalUnreadCount}')
+                              : null,
+                          badgeColor: const Color(0xFF22C55E),
                           active: _tabIndex == 2,
                           onTap: () => _selectTab(2),
                         ),
@@ -150,6 +287,7 @@ class _VivrMainShellState extends State<VivrMainShell> {
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -165,6 +303,7 @@ class _TabNavItem extends StatelessWidget {
   final IconData activeIcon;
   final String label;
   final String? badgeText;
+  final Color? badgeColor;
   final bool active;
   final VoidCallback onTap;
 
@@ -175,6 +314,7 @@ class _TabNavItem extends StatelessWidget {
     required this.active,
     required this.onTap,
     this.badgeText,
+    this.badgeColor,
   });
 
   @override
@@ -209,26 +349,37 @@ class _TabNavItem extends StatelessWidget {
                         ),
                   if (badgeText != null)
                     Positioned(
-                      right: -18,
-                      top: -4,
+                      right: badgeColor != null ? -10 : -18,
+                      top: -5,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1.5,
+                        constraints: badgeColor != null
+                            ? const BoxConstraints(minWidth: 17, minHeight: 17)
+                            : null,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: badgeColor != null ? 5 : 5,
+                          vertical: badgeColor != null ? 1.5 : 1.5,
                         ),
+                        alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: AppColors.obsidianCard,
+                          color: badgeColor ?? AppColors.obsidianCard,
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AppColors.electricViolet.withValues(alpha: 0.55),
-                          ),
+                          border: badgeColor != null
+                              ? Border.all(
+                                  color: AppColors.obsidian,
+                                  width: 1.5,
+                                )
+                              : Border.all(
+                                  color: AppColors.electricViolet.withValues(alpha: 0.55),
+                                ),
                         ),
                         child: Text(
                           badgeText!,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
+                          style: TextStyle(
+                            color: badgeColor != null
+                                ? Colors.black
+                                : AppColors.textPrimary,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ),

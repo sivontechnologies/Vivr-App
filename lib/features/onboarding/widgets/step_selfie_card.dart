@@ -1,13 +1,15 @@
 import 'dart:async';
-import 'dart:ui';
+import 'dart:io';
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
 
-enum _SelfiePhase { ready, scanning, verified }
+enum _SelfiePhase { initializing, ready, scanning, verified, error }
 
 class StepSelfieCard extends StatefulWidget {
   final OnboardingDraft draft;
@@ -25,29 +27,43 @@ class StepSelfieCard extends StatefulWidget {
 
 class _StepSelfieCardState extends State<StepSelfieCard>
     with TickerProviderStateMixin {
-  _SelfiePhase _phase = _SelfiePhase.ready;
+  _SelfiePhase _phase = _SelfiePhase.initializing;
+  String _statusText = 'Starting front camera...';
+  String? _cameraError;
 
-  late AnimationController _scanCtrl;
-  late Animation<double> _scanPos;
+  CameraController? _cameraController;
+  CameraDescription? _frontCamera;
+  late final FaceDetector _faceDetector;
+  bool _isDetecting = false;
+  bool _eyesWereOpen = false;
+  bool _blinkDetected = false;
+
+  // 4-direction alignment flags (Top, Bottom, Left, Right)
+  bool _topOk = false;
+  bool _bottomOk = false;
+  bool _leftOk = false;
+  bool _rightOk = false;
+  bool _sizeOk = false;
+
+  bool get _allFourAligned =>
+      _topOk && _bottomOk && _leftOk && _rightOk && _sizeOk;
 
   late AnimationController _ambientCtrl;
   late AnimationController _verifyCtrl;
   late Animation<double> _verifyFade;
-
   Timer? _completeTimer;
 
   @override
   void initState() {
     super.initState();
-
-    // 1.2s smooth laser-light shimmer sweep (Apple FaceID weighted feel)
-    _scanCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
+    _faceDetector = FaceDetector(
+      options: FaceDetectorOptions(
+        performanceMode: FaceDetectorMode.fast,
+        enableLandmarks: false,
+        enableClassification: true,
+      ),
     );
-    _scanPos = CurvedAnimation(parent: _scanCtrl, curve: VivrCurves.velvet);
 
-    // Subtle idle ambient shimmer on ring
     _ambientCtrl = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 3),
@@ -58,48 +74,241 @@ class _StepSelfieCardState extends State<StepSelfieCard>
       duration: const Duration(milliseconds: 420),
     );
     _verifyFade = CurvedAnimation(parent: _verifyCtrl, curve: VivrCurves.velvet);
+
+    _initFrontCamera();
   }
 
-  @override
-  void dispose() {
-    _completeTimer?.cancel();
-    _scanCtrl.dispose();
-    _ambientCtrl.dispose();
-    _verifyCtrl.dispose();
-    super.dispose();
+  Future<void> _initFrontCamera() async {
+    setState(() {
+      _phase = _SelfiePhase.initializing;
+      _cameraError = null;
+      _statusText = 'Starting front camera...';
+    });
+
+    try {
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _phase = _SelfiePhase.error;
+          _cameraError = 'No camera detected on this device.';
+          _statusText = 'Camera unavailable';
+        });
+        return;
+      }
+
+      _frontCamera = cameras.firstWhere(
+        (c) => c.lensDirection == CameraLensDirection.front,
+        orElse: () => cameras.first,
+      );
+
+      final ctrl = CameraController(
+        _frontCamera!,
+        ResolutionPreset.medium,
+        enableAudio: false,
+        imageFormatGroup: Platform.isAndroid
+            ? ImageFormatGroup.nv21
+            : ImageFormatGroup.bgra8888,
+      );
+      _cameraController = ctrl;
+      await ctrl.initialize();
+      if (!mounted) return;
+
+      setState(() {
+        _phase = _SelfiePhase.ready;
+        _statusText = 'Center your face inside the frame';
+      });
+
+      await ctrl.startImageStream(_processCameraImage);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _phase = _SelfiePhase.error;
+        _cameraError = 'Please allow camera access to verify your selfie.';
+        _statusText = 'Camera permission needed';
+      });
+    }
   }
 
-  Future<void> _startSelfieScan() async {
-    if (_phase != _SelfiePhase.ready) return;
+  InputImage? _toInputImage(CameraImage image) {
+    final cam = _frontCamera;
+    if (cam == null) return null;
 
-    HapticFeedback.lightImpact();
-    setState(() => _phase = _SelfiePhase.scanning);
-    await _scanCtrl.forward(from: 0.0);
+    final rotation = InputImageRotationValue.fromRawValue(cam.sensorOrientation) ??
+        InputImageRotation.rotation270deg;
+    final format = InputImageFormatValue.fromRawValue(image.format.raw);
+    if (format == null) return null;
+
+    final plane = image.planes.first;
+    return InputImage.fromBytes(
+      bytes: plane.bytes,
+      metadata: InputImageMetadata(
+        size: Size(image.width.toDouble(), image.height.toDouble()),
+        rotation: rotation,
+        format: format,
+        bytesPerRow: plane.bytesPerRow,
+      ),
+    );
+  }
+
+  Future<void> _processCameraImage(CameraImage image) async {
+    if (_isDetecting ||
+        _phase == _SelfiePhase.verified ||
+        _phase == _SelfiePhase.scanning) {
+      return;
+    }
+    _isDetecting = true;
+
+    try {
+      final inputImage = _toInputImage(image);
+      if (inputImage == null) {
+        _isDetecting = false;
+        return;
+      }
+
+      final faces = await _faceDetector.processImage(inputImage);
+      if (!mounted || _phase == _SelfiePhase.verified) {
+        _isDetecting = false;
+        return;
+      }
+
+      if (faces.isEmpty) {
+        _eyesWereOpen = false;
+        _blinkDetected = false;
+        setState(() {
+          _topOk = false;
+          _bottomOk = false;
+          _leftOk = false;
+          _rightOk = false;
+          _sizeOk = false;
+          _statusText = 'Position your face inside the circle';
+        });
+        _isDetecting = false;
+        return;
+      }
+
+      final face = faces.first;
+      final cam = _frontCamera!;
+      final rotated =
+          cam.sensorOrientation == 90 || cam.sensorOrientation == 270;
+      final frameW = (rotated ? image.height : image.width).toDouble();
+      final frameH = (rotated ? image.width : image.height).toDouble();
+
+      final box = face.boundingBox;
+      final left = box.left / frameW;
+      final right = box.right / frameW;
+      final top = box.top / frameH;
+      final bottom = box.bottom / frameH;
+      final cx = (left + right) / 2.0;
+      final cy = (top + bottom) / 2.0;
+      final wRatio = (right - left).abs();
+
+      // 4-direction bounds + centered check + forward pose
+      final topOk = top >= 0.05 && cy >= 0.28;
+      final bottomOk = bottom <= 0.95 && cy <= 0.72;
+      final leftOk = left >= 0.06 && cx >= 0.28;
+      final rightOk = right <= 0.94 && cx <= 0.72;
+      final sizeOk = wRatio >= 0.20 && wRatio <= 0.80;
+      final yawOk = (face.headEulerAngleY ?? 0).abs() <= 22;
+
+      final allOk =
+          topOk && bottomOk && leftOk && rightOk && sizeOk && yawOk;
+
+      // Eye blink liveness check once face is aligned
+      if (allOk && !_blinkDetected) {
+        final leftOpen = face.leftEyeOpenProbability;
+        final rightOpen = face.rightEyeOpenProbability;
+        if (leftOpen != null && rightOpen != null) {
+          if (leftOpen > 0.60 && rightOpen > 0.60) {
+            _eyesWereOpen = true;
+          } else if (_eyesWereOpen && (leftOpen < 0.30 || rightOpen < 0.30)) {
+            _blinkDetected = true;
+          }
+        }
+      }
+
+      String hint;
+      if (!sizeOk) {
+        hint = wRatio < 0.20 ? 'Move a little closer' : 'Move slightly back';
+      } else if (!topOk) {
+        hint = 'Move slightly down';
+      } else if (!bottomOk) {
+        hint = 'Move slightly up';
+      } else if (!leftOk || !rightOk) {
+        hint = 'Center your face horizontally';
+      } else if (!yawOk) {
+        hint = 'Look straight at the camera';
+      } else if (!_blinkDetected) {
+        hint = '4 sides green • Now blink your eyes once';
+      } else {
+        hint = 'Blink detected • Verifying...';
+      }
+
+      setState(() {
+        _topOk = topOk;
+        _bottomOk = bottomOk;
+        _leftOk = leftOk;
+        _rightOk = rightOk;
+        _sizeOk = sizeOk;
+        _statusText = hint;
+      });
+
+      if (allOk && _blinkDetected) {
+        await _completeVerification();
+      }
+    } catch (_) {
+      // Ignore single-frame detection errors
+    } finally {
+      _isDetecting = false;
+    }
+  }
+
+  Future<void> _completeVerification() async {
+    if (_phase == _SelfiePhase.verified || _phase == _SelfiePhase.scanning) {
+      return;
+    }
+    setState(() {
+      _phase = _SelfiePhase.scanning;
+      _statusText = 'Verifying live presence...';
+    });
+
+    try {
+      await _cameraController?.stopImageStream();
+    } catch (_) {}
 
     if (!mounted) return;
-
-    // Ring locks into emerald-gold/violet glow & crisp minimal checkmark fades in
     widget.draft.selfieVerified = true;
-    setState(() => _phase = _SelfiePhase.verified);
+    setState(() {
+      _phase = _SelfiePhase.verified;
+      _statusText = 'Identity locked • Entering Vivr';
+    });
     _verifyCtrl.forward();
 
-    // Soft double-tap haptic
     HapticFeedback.mediumImpact();
     Future.delayed(const Duration(milliseconds: 95), () {
       if (mounted) HapticFeedback.lightImpact();
     });
 
-    _completeTimer = Timer(const Duration(milliseconds: 1100), () {
+    _completeTimer = Timer(const Duration(milliseconds: 1050), () {
       if (mounted) widget.onVerifiedComplete();
     });
   }
 
   @override
+  void dispose() {
+    _completeTimer?.cancel();
+    _cameraController?.dispose();
+    _faceDetector.close();
+    _ambientCtrl.dispose();
+    _verifyCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final previewPhoto = widget.draft.photos.firstWhere(
-      (p) => p != null,
-      orElse: () => VivrMockData.sampleGalleryPhotos.first,
-    )!;
+    final isVerified = _phase == _SelfiePhase.verified;
+    final camCtrl = _cameraController;
+    final camReady = camCtrl != null && camCtrl.value.isInitialized;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
@@ -128,24 +337,22 @@ class _StepSelfieCardState extends State<StepSelfieCard>
           ),
           const SizedBox(height: 8),
           const Text(
-            'Keeps Vivr 100% real. Never posted on your profile.',
+            'Center your face from all 4 sides until the ring turns green.',
             style: TextStyle(
               color: AppColors.textSecondary,
-              fontSize: 14,
-              height: 1.45,
+              fontSize: 13.5,
+              height: 1.4,
             ),
           ),
 
           const Spacer(),
 
-          // ── Centerpiece: Sleek Squircle/Oval Viewfinder with Gradient Ring ──
+          // ── Centerpiece: Live Front-Camera Oval with 4-Direction Green Guides ──
           Center(
             child: AnimatedBuilder(
-              animation: Listenable.merge([_ambientCtrl, _scanCtrl, _verifyCtrl]),
+              animation: Listenable.merge([_ambientCtrl, _verifyCtrl]),
               builder: (context, _) {
-                final isVerified = _phase == _SelfiePhase.verified;
-                final isScanning = _phase == _SelfiePhase.scanning;
-
+                final greenGlow = isVerified || _allFourAligned;
                 return Container(
                   width: 248,
                   height: 304,
@@ -153,72 +360,80 @@ class _StepSelfieCardState extends State<StepSelfieCard>
                     borderRadius: BorderRadius.circular(124),
                     boxShadow: [
                       BoxShadow(
-                        color: isVerified
-                            ? const Color(0xFF34D399).withValues(alpha: 0.28)
+                        color: greenGlow
+                            ? const Color(0xFF34D399).withValues(alpha: 0.34)
                             : AppColors.electricViolet.withValues(
                                 alpha: 0.14 + _ambientCtrl.value * 0.10,
                               ),
-                        blurRadius: isVerified ? 36 : 28,
-                        spreadRadius: isVerified ? 3 : 1,
+                        blurRadius: greenGlow ? 36 : 28,
+                        spreadRadius: greenGlow ? 3 : 1,
                       ),
                     ],
                   ),
                   child: CustomPaint(
-                    painter: _ViewfinderRingPainter(
+                    painter: _FourDirectionRingPainter(
                       isVerified: isVerified,
+                      topOk: _topOk,
+                      bottomOk: _bottomOk,
+                      leftOk: _leftOk,
+                      rightOk: _rightOk,
                       pulse: _ambientCtrl.value,
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.all(6),
+                      padding: const EdgeInsets.all(7),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(118),
+                        borderRadius: BorderRadius.circular(117),
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            // Simulated live front-camera dark mirror portrait
-                            ImageFiltered(
-                              imageFilter: ImageFilter.blur(
-                                sigmaX: _phase == _SelfiePhase.ready ? 6 : 2,
-                                sigmaY: _phase == _SelfiePhase.ready ? 6 : 2,
-                              ),
-                              child: ColorFiltered(
-                                colorFilter: ColorFilter.mode(
-                                  Colors.black.withValues(
-                                    alpha: _phase == _SelfiePhase.ready ? 0.55 : 0.32,
-                                  ),
-                                  BlendMode.darken,
+                            if (camReady)
+                              FittedBox(
+                                fit: BoxFit.cover,
+                                child: SizedBox(
+                                  width: camCtrl.value.previewSize?.height ?? 240,
+                                  height: camCtrl.value.previewSize?.width ?? 300,
+                                  child: CameraPreview(camCtrl),
                                 ),
-                                child: Image.asset(previewPhoto, fit: BoxFit.cover),
+                              )
+                            else
+                              Container(
+                                color: AppColors.obsidianCard,
+                                alignment: Alignment.center,
+                                child: _phase == _SelfiePhase.error
+                                    ? Padding(
+                                        padding: const EdgeInsets.all(20),
+                                        child: Text(
+                                          _cameraError ?? 'Camera unavailable',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            color: AppColors.textSecondary,
+                                            fontSize: 12.5,
+                                          ),
+                                        ),
+                                      )
+                                    : const CircularProgressIndicator(
+                                        strokeWidth: 2.2,
+                                        color: AppColors.roseGold,
+                                      ),
                               ),
-                            ),
 
-                            // Subtle FaceID-style precision framing guide
-                            if (!isVerified)
+                            // Precision Face Reticle
+                            if (!isVerified && camReady)
                               CustomPaint(
                                 painter: _PrecisionFaceReticlePainter(
-                                  opacity: isScanning ? 0.55 : 0.28,
+                                  color: _allFourAligned
+                                      ? const Color(0xFF4ADE80)
+                                      : Colors.white,
+                                  opacity: _allFourAligned ? 0.85 : 0.35,
                                 ),
                               ),
 
-                            // 1.2s top-to-bottom subtle laser-light shimmer sweep
-                            if (isScanning)
-                              Positioned.fill(
-                                child: _LaserSweepOverlay(progress: _scanPos.value),
-                              ),
-
-                            // Verified state overlay: crisp minimal checkmark + label
+                            // Verified state overlay
                             if (isVerified)
                               FadeTransition(
                                 opacity: _verifyFade,
                                 child: Container(
-                                  decoration: BoxDecoration(
-                                    gradient: RadialGradient(
-                                      colors: [
-                                        const Color(0xFF0B0B0F).withValues(alpha: 0.55),
-                                        const Color(0xFF0B0B0F).withValues(alpha: 0.80),
-                                      ],
-                                    ),
-                                  ),
+                                  color: const Color(0xCC0B0B0F),
                                   child: Center(
                                     child: Column(
                                       mainAxisSize: MainAxisSize.min,
@@ -231,13 +446,13 @@ class _StepSelfieCardState extends State<StepSelfieCard>
                                             color: const Color(0xFF13221D),
                                             border: Border.all(
                                               color: const Color(0xFF34D399)
-                                                  .withValues(alpha: 0.75),
-                                              width: 1.5,
+                                                  .withValues(alpha: 0.85),
+                                              width: 1.8,
                                             ),
                                             boxShadow: [
                                               BoxShadow(
                                                 color: const Color(0xFF34D399)
-                                                    .withValues(alpha: 0.35),
+                                                    .withValues(alpha: 0.4),
                                                 blurRadius: 20,
                                               ),
                                             ],
@@ -245,17 +460,16 @@ class _StepSelfieCardState extends State<StepSelfieCard>
                                           child: const Icon(
                                             Icons.check_rounded,
                                             color: Color(0xFF4ADE80),
-                                            size: 32,
+                                            size: 34,
                                           ),
                                         ),
-                                        const SizedBox(height: 14),
+                                        const SizedBox(height: 12),
                                         const Text(
-                                          'Verified',
+                                          'Selfie Verified',
                                           style: TextStyle(
                                             color: AppColors.textPrimary,
                                             fontSize: 17,
                                             fontWeight: FontWeight.w700,
-                                            letterSpacing: -0.3,
                                           ),
                                         ),
                                       ],
@@ -273,256 +487,209 @@ class _StepSelfieCardState extends State<StepSelfieCard>
             ),
           ),
 
-          const SizedBox(height: 22),
+          const SizedBox(height: 18),
 
-          // Status subtitle
+          // 4-Direction + Blink Status Chips
           Center(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 280),
-              child: Text(
-                _phase == _SelfiePhase.ready
-                    ? 'Center your face in soft light'
-                    : _phase == _SelfiePhase.scanning
-                        ? 'Verifying live presence...'
-                        : 'Identity locked • Entering Vivr',
-                key: ValueKey(_phase),
-                style: TextStyle(
-                  color: _phase == _SelfiePhase.verified
-                      ? const Color(0xFF4ADE80)
-                      : AppColors.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                _DirChip(label: 'Top', ok: isVerified || _topOk),
+                _DirChip(label: 'Bottom', ok: isVerified || _bottomOk),
+                _DirChip(label: 'Left', ok: isVerified || _leftOk),
+                _DirChip(label: 'Right', ok: isVerified || _rightOk),
+                _DirChip(label: 'Blink', ok: isVerified || _blinkDetected),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // Live instruction text
+          Center(
+            child: Text(
+              _statusText,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: isVerified || _allFourAligned
+                    ? const Color(0xFF4ADE80)
+                    : AppColors.textSecondary,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
 
           const Spacer(),
 
-          // Capture CTA / Ring Button
-          if (_phase == _SelfiePhase.ready)
+          if (_phase == _SelfiePhase.error)
             Center(
               child: VelvetPress(
-                onTap: _startSelfieScan,
-                child: Column(
-                  children: [
-                    Container(
-                      width: 74,
-                      height: 74,
-                      padding: const EdgeInsets.all(3),
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: AppColors.primaryGradient,
-                      ),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppColors.obsidian,
-                          border: Border.all(
-                            color: AppColors.obsidian,
-                            width: 3,
-                          ),
-                        ),
-                        padding: const EdgeInsets.all(5),
-                        child: Container(
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: AppColors.primaryGradient,
-                          ),
-                          child: const Icon(
-                            Icons.camera_alt_outlined,
-                            color: AppColors.obsidian,
-                            size: 24,
-                          ),
-                        ),
-                      ),
+                onTap: _initFrontCamera,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 13),
+                  decoration: BoxDecoration(
+                    gradient: AppColors.primaryGradientHorizontal,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: const Text(
+                    'Retry Camera',
+                    style: TextStyle(
+                      color: AppColors.obsidian,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
                     ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      'Verify Live Selfie',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             )
           else
-            const SizedBox(height: 100),
+            const SizedBox(height: 44),
         ],
       ),
     );
   }
 }
 
-class _ViewfinderRingPainter extends CustomPainter {
+class _DirChip extends StatelessWidget {
+  final String label;
+  final bool ok;
+  const _DirChip({required this.label, required this.ok});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: ok
+            ? const Color(0xFF13221D)
+            : AppColors.glassFill,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: ok
+              ? const Color(0xFF4ADE80)
+              : AppColors.glassBorder,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            ok ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+            size: 12,
+            color: ok ? const Color(0xFF4ADE80) : AppColors.textMuted,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: ok ? const Color(0xFF4ADE80) : AppColors.textMuted,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Paints 4 directional segments (Top, Right, Bottom, Left) around the oval.
+/// Each side turns green (#4ADE80) as soon as the face is aligned on that side.
+class _FourDirectionRingPainter extends CustomPainter {
   final bool isVerified;
+  final bool topOk;
+  final bool bottomOk;
+  final bool leftOk;
+  final bool rightOk;
   final double pulse;
 
-  _ViewfinderRingPainter({required this.isVerified, required this.pulse});
+  _FourDirectionRingPainter({
+    required this.isVerified,
+    required this.topOk,
+    required this.bottomOk,
+    required this.leftOk,
+    required this.rightOk,
+    required this.pulse,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final rrect = RRect.fromRectAndRadius(
-      rect.deflate(1.5),
-      const Radius.circular(122),
-    );
+    final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(124));
 
-    final gradient = isVerified
-        ? const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF4ADE80),
-              Color(0xFFEAB308), // subtle emerald-gold shimmer
-              Color(0xFFC679E3),
-            ],
-          )
-        : LinearGradient(
-            begin: Alignment(-0.8 + pulse * 0.4, -1.0),
-            end: Alignment(0.8 - pulse * 0.4, 1.0),
-            colors: const [
-              AppColors.roseGold,
-              AppColors.accentMid,
-              AppColors.electricViolet,
-            ],
-          );
+    // Base subtle ring
+    final basePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5
+      ..color = Colors.white.withValues(alpha: 0.14 + pulse * 0.08);
+    canvas.drawRRect(rrect, basePaint);
 
-    final paint = Paint()
-      ..shader = gradient.createShader(rect)
-      ..strokeWidth = isVerified ? 2.6 : 2.0
-      ..style = PaintingStyle.stroke;
+    const green = Color(0xFF4ADE80);
+    const pending = AppColors.roseGold;
 
-    canvas.drawRRect(rrect, paint);
+    void drawSide(bool ok, double startAngle, double sweepAngle) {
+      final p = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = ok ? 4.5 : 3.0
+        ..strokeCap = StrokeCap.round
+        ..color = (isVerified || ok)
+            ? green
+            : pending.withValues(alpha: 0.35 + pulse * 0.15);
+      canvas.drawArc(
+        rect.deflate(2),
+        startAngle,
+        sweepAngle,
+        false,
+        p,
+      );
+    }
+
+    // Top (-135° to -45°), Right (-45° to +45°), Bottom (45° to 135°), Left (135° to 225°)
+    const deg = 3.14159265 / 180.0;
+    drawSide(topOk, -130 * deg, 80 * deg);
+    drawSide(rightOk, -40 * deg, 80 * deg);
+    drawSide(bottomOk, 50 * deg, 80 * deg);
+    drawSide(leftOk, 140 * deg, 80 * deg);
   }
 
   @override
-  bool shouldRepaint(_ViewfinderRingPainter old) =>
-      old.isVerified != isVerified || old.pulse != pulse;
+  bool shouldRepaint(covariant _FourDirectionRingPainter old) =>
+      old.isVerified != isVerified ||
+      old.topOk != topOk ||
+      old.bottomOk != bottomOk ||
+      old.leftOk != leftOk ||
+      old.rightOk != rightOk ||
+      old.pulse != pulse;
 }
 
 class _PrecisionFaceReticlePainter extends CustomPainter {
+  final Color color;
   final double opacity;
-  _PrecisionFaceReticlePainter({required this.opacity});
+  _PrecisionFaceReticlePainter({required this.color, required this.opacity});
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withValues(alpha: opacity)
-      ..strokeWidth = 1.2
-      ..style = PaintingStyle.stroke;
+      ..color = color.withValues(alpha: opacity)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
 
-    // Minimal corner brackets inside viewfinder (Apple FaceID inspired)
     final cx = size.width / 2;
     final cy = size.height / 2;
-    const w = 128.0;
-    const h = 166.0;
-    const len = 18.0;
-
-    final left = cx - w / 2;
-    final right = cx + w / 2;
-    final top = cy - h / 2;
-    final bottom = cy + h / 2;
-
-    // Top-left
-    canvas.drawPath(
-      Path()
-        ..moveTo(left, top + len)
-        ..lineTo(left, top)
-        ..lineTo(left + len, top),
-      paint,
+    final oval = Rect.fromCenter(
+      center: Offset(cx, cy - 6),
+      width: size.width * 0.62,
+      height: size.height * 0.56,
     );
-    // Top-right
-    canvas.drawPath(
-      Path()
-        ..moveTo(right - len, top)
-        ..lineTo(right, top)
-        ..lineTo(right, top + len),
-      paint,
-    );
-    // Bottom-left
-    canvas.drawPath(
-      Path()
-        ..moveTo(left, bottom - len)
-        ..lineTo(left, bottom)
-        ..lineTo(left + len, bottom),
-      paint,
-    );
-    // Bottom-right
-    canvas.drawPath(
-      Path()
-        ..moveTo(right - len, bottom)
-        ..lineTo(right, bottom)
-        ..lineTo(right, bottom - len),
-      paint,
-    );
+    canvas.drawOval(oval, paint);
   }
 
   @override
-  bool shouldRepaint(_PrecisionFaceReticlePainter old) => old.opacity != opacity;
-}
-
-class _LaserSweepOverlay extends StatelessWidget {
-  final double progress;
-  const _LaserSweepOverlay({required this.progress});
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final y = constraints.maxHeight * progress;
-        return Stack(
-          children: [
-            Positioned(
-              left: 0,
-              right: 0,
-              top: (y - 36).clamp(0.0, constraints.maxHeight),
-              height: 36,
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      AppColors.roseGold.withValues(alpha: 0.12),
-                      AppColors.electricViolet.withValues(alpha: 0.28),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              top: y.clamp(0.0, constraints.maxHeight - 2),
-              height: 2,
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: AppColors.primaryGradientHorizontal,
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.roseGold.withValues(alpha: 0.7),
-                      blurRadius: 12,
-                      spreadRadius: 1,
-                    ),
-                    BoxShadow(
-                      color: AppColors.electricViolet.withValues(alpha: 0.7),
-                      blurRadius: 14,
-                      spreadRadius: 1,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
+  bool shouldRepaint(covariant _PrecisionFaceReticlePainter old) =>
+      old.opacity != opacity || old.color != color;
 }

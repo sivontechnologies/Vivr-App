@@ -11,6 +11,8 @@ class SessionService {
   static const String _keyVibePrompt = 'vivr_user_vibe_prompt';
   static const String _keyVerified = 'vivr_user_selfie_verified';
   static const String _keyCoverPhoto = 'vivr_user_cover_photo';
+  static const String _keyTermsAccepted = 'vivr_terms_accepted';
+  static const String _keyLastSelfieVerifiedAt = 'vivr_last_selfie_verified_at';
 
   static Future<bool> isLoggedIn() async {
     final prefs = await SharedPreferences.getInstance();
@@ -39,6 +41,13 @@ class SessionService {
       await prefs.setString(_keyVibePrompt, draft.vibePrompt.trim());
     }
     await prefs.setBool(_keyVerified, draft.selfieVerified);
+    if (draft.selfieVerified &&
+        prefs.getString(_keyLastSelfieVerifiedAt) == null) {
+      await prefs.setString(
+        _keyLastSelfieVerifiedAt,
+        DateTime.now().toIso8601String(),
+      );
+    }
     final firstPhoto = draft.photos.firstWhere((p) => p != null, orElse: () => null);
     if (firstPhoto != null) {
       await prefs.setString(_keyCoverPhoto, firstPhoto);
@@ -60,18 +69,13 @@ class SessionService {
       city: city,
       vibePrompt: vibePrompt,
       selfieVerified: verified,
+      serverAge: age,
       photos: [
-        coverPhoto ?? VivrMockData.sampleGalleryPhotos.first,
-        VivrMockData.sampleGalleryPhotos[1],
-        VivrMockData.sampleGalleryPhotos[2],
+        coverPhoto,
+        null,
+        null,
       ],
     );
-    // Inject calculated age representation
-    final birthYear = DateTime.now().year - age;
-    draft.day = '15';
-    draft.month = '06';
-    draft.year = birthYear.toString();
-
     return draft;
   }
 
@@ -87,10 +91,53 @@ class SessionService {
     return prefs.getString(_keyToken);
   }
 
+  static Future<String?> getUserId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keyUserId);
+  }
+
+  static Future<bool> hasAcceptedTerms() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyTermsAccepted) ?? false;
+  }
+
+  static Future<void> setTermsAccepted(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyTermsAccepted, value);
+  }
+
+  static Future<void> markSelfieVerifiedNow() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyVerified, true);
+    await prefs.setString(
+      _keyLastSelfieVerifiedAt,
+      DateTime.now().toIso8601String(),
+    );
+  }
+
+  static Future<bool> needsWeeklySelfieReverify() async {
+    final prefs = await SharedPreferences.getInstance();
+    final loggedIn = prefs.getBool(_keyLoggedIn) ?? false;
+    if (!loggedIn) return false;
+    final raw = prefs.getString(_keyLastSelfieVerifiedAt);
+    if (raw == null) return false;
+    final last = DateTime.tryParse(raw);
+    if (last == null) return true;
+    return DateTime.now().difference(last).inDays >= 7;
+  }
+
   static Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyLoggedIn, false);
     await prefs.remove(_keyToken);
     await prefs.remove(_keyUserId);
+    await prefs.remove(_keyName);
+    await prefs.remove(_keyAge);
+    await prefs.remove(_keyCity);
+    await prefs.remove(_keyVibePrompt);
+    await prefs.remove(_keyVerified);
+    await prefs.remove(_keyCoverPhoto);
+    await prefs.remove(_keyTermsAccepted);
+    await prefs.remove(_keyLastSelfieVerifiedAt);
   }
 }

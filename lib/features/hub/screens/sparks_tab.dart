@@ -3,6 +3,7 @@ import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
 import 'package:vivr/core/widgets/vivr_curved_header.dart';
+import 'package:vivr/core/widgets/vivr_photo.dart';
 import 'package:vivr/features/hub/widgets/video_date_sheet.dart';
 
 class SparksTab extends StatelessWidget {
@@ -78,7 +79,7 @@ class SparksTab extends StatelessWidget {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(16),
-                    child: Image.asset(
+                    child: VivrPhoto(
                       profile.photos.first,
                       width: 64,
                       height: 76,

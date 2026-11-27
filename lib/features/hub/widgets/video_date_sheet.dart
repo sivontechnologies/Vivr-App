@@ -5,6 +5,7 @@ import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
+import 'package:vivr/core/widgets/vivr_photo.dart';
 
 class VideoDateSheet extends StatefulWidget {
   final VerifiedProfile profile;
@@ -82,7 +83,7 @@ class _VideoDateSheetState extends State<VideoDateSheet> {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(14),
-                      child: Image.asset(
+                      child: VivrPhoto(
                         widget.profile.photos.first,
                         width: 52,
                         height: 52,

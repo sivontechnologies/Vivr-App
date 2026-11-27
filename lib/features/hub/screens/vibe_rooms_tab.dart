@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:vivr/core/models/vivr_profile.dart';
+import 'package:vivr/core/services/api_service.dart';
+import 'package:vivr/core/services/subscription_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
 import 'package:vivr/core/widgets/vivr_curved_header.dart';
 import 'package:vivr/features/hub/screens/blind_vibe_call_screen.dart';
-import 'package:vivr/features/hub/widgets/live_moment_modal.dart';
 import 'package:vivr/features/hub/widgets/vibe_room_modal.dart';
+import 'package:vivr/features/hub/widgets/vivr_paywall_sheet.dart';
 
 /// Dedicated Vibe Rooms & Live Moments Tab (replaces redundant Sparks tab).
 class VibeRoomsTab extends StatefulWidget {
@@ -25,6 +27,8 @@ class VibeRoomsTab extends StatefulWidget {
 class _VibeRoomsTabState extends State<VibeRoomsTab>
     with SingleTickerProviderStateMixin {
   late AnimationController _waveCtrl;
+  List<VibeRoomPreview> _rooms = [];
+  bool _loadingRooms = true;
 
   @override
   void initState() {
@@ -33,6 +37,17 @@ class _VibeRoomsTabState extends State<VibeRoomsTab>
       vsync: this,
       duration: const Duration(milliseconds: 2200),
     )..repeat();
+    _loadLiveRooms();
+  }
+
+  Future<void> _loadLiveRooms() async {
+    final live = await ApiService.getVibeRooms();
+    if (mounted) {
+      setState(() {
+        _loadingRooms = false;
+        _rooms = live ?? [];
+      });
+    }
   }
 
   @override
@@ -91,69 +106,7 @@ class _VibeRoomsTabState extends State<VibeRoomsTab>
         physics: const BouncingScrollPhysics(),
         padding: EdgeInsets.fromLTRB(18, 20, 18, 140 + bottomInset),
         children: [
-          // ── 1. Dual-Camera Real-Time Live Moment Strip ──
-          VelvetPress(
-            onTap: () => LiveMomentModal.show(context),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-              decoration: BoxDecoration(
-                color: AppColors.glassFill,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.glassBorder),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: AppColors.primaryGradient,
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.electricViolet.withValues(alpha: 0.6),
-                          blurRadius: 8,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Live Moment • Dual-Camera Check',
-                          style: TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'Front + back camera • 01:42 left',
-                          style: TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: AppColors.textMuted,
-                    size: 20,
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 22),
-
-          // ── 2. Live & Upcoming Lounges ──
+          // ── Live & Upcoming Lounges ──
           const Text(
             'LIVE & UPCOMING ROOMS',
             style: TextStyle(
@@ -164,7 +117,15 @@ class _VibeRoomsTabState extends State<VibeRoomsTab>
             ),
           ),
           const SizedBox(height: 14),
-          ...VivrMockData.vibeRooms.map((room) {
+          if (_loadingRooms)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 40),
+              child: Center(
+                child: CircularProgressIndicator(color: AppColors.roseGold),
+              ),
+            )
+          else
+            ..._rooms.map((room) {
             return Padding(
               padding: const EdgeInsets.only(bottom: 14),
               child: GradientBorderContainer(
@@ -255,12 +216,29 @@ class _VibeRoomsTabState extends State<VibeRoomsTab>
                     VelvetGradientButton(
                       height: 46,
                       label: 'Enter Room',
-                      onTap: () => BlindVibeCallScreen.open(
-                        context,
-                        room: room,
-                        onMutualChatAdded: widget.onMutualChatAdded,
-                        onOpenChats: widget.onOpenChats,
-                      ),
+                      onTap: () async {
+                        final gate = await ApiService.startBlindCall();
+                        if (!context.mounted) return;
+                        if (gate['code'] == 'UPGRADE_REQUIRED') {
+                          await VivrPaywallSheet.show(
+                            context,
+                            reason: gate['message']?.toString(),
+                          );
+                          return;
+                        }
+                        if (gate['entitlements'] is Map<String, dynamic>) {
+                          SubscriptionService.instance.updateFromJson(
+                            gate['entitlements'] as Map<String, dynamic>,
+                          );
+                        }
+                        await BlindVibeCallScreen.open(
+                          context,
+                          room: room,
+                          onMutualChatAdded: widget.onMutualChatAdded,
+                          onOpenChats: widget.onOpenChats,
+                        );
+                        _loadLiveRooms();
+                      },
                     ),
                   ],
                 ),

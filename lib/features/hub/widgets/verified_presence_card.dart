@@ -6,6 +6,7 @@ import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
+import 'package:vivr/core/widgets/vivr_photo.dart';
 
 class VerifiedPresenceCard extends StatefulWidget {
   final VerifiedProfile profile;
@@ -222,7 +223,7 @@ class _VerifiedPresenceCardState extends State<VerifiedPresenceCard>
                           AnimatedSwitcher(
                             duration: const Duration(milliseconds: 280),
                             switchInCurve: VivrCurves.velvet,
-                            child: Image.asset(
+                            child: VivrPhoto(
                               photos[_photoIndex],
                               key: ValueKey('${widget.profile.id}-$_photoIndex'),
                               fit: BoxFit.cover,

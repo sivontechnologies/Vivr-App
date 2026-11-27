@@ -67,8 +67,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   void _enterTabsHub() async {
     await SessionService.saveUserDraft(_draft);
-    // Sync profile to Supabase via Vivr Backend (fire-and-forget safe)
-    ApiService.updateMyProfile(_draft);
+    // Sync profile & upload photos to Supabase before entering Home
+    try {
+      await ApiService.updateMyProfile(_draft);
+    } catch (_) {}
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       VivrCurves.route(

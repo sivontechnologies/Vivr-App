@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/constants/app_constants.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
+import 'package:vivr/core/services/api_service.dart';
 import 'package:vivr/core/services/session_service.dart';
 import 'package:vivr/features/auth/widgets/phone_auth_sheet.dart';
 import 'package:vivr/features/auth/widgets/auth_button.dart';
+import 'package:vivr/features/hub/screens/vivr_main_shell.dart';
 import 'package:vivr/features/onboarding/screens/onboarding_screen.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -88,22 +92,82 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
     setState(() => _phoneExpanded = true);
   }
 
+  Future<void> _completeOAuth(Map<String, dynamic> res) async {
+    if (res['success'] == true) {
+      await SessionService.setLoggedIn(true);
+      if (!mounted) return;
+      final user = res['user'] as Map<String, dynamic>?;
+      final alreadyVerified = user?['selfie_verified'] == true;
+      Navigator.of(context).pushAndRemoveUntil(
+        VivrCurves.route(
+          alreadyVerified ? const VivrMainShell() : const OnboardingScreen(),
+        ),
+        (route) => false,
+      );
+    } else {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text((res['message'] ?? 'Sign in failed').toString()),
+          backgroundColor: AppColors.obsidianCard,
+        ),
+      );
+    }
+  }
+
   void _handleGoogleTap() async {
     HapticFeedback.lightImpact();
-    await SessionService.setLoggedIn(true);
-    if (!mounted) return;
-    Navigator.of(context).push(
-      VivrCurves.route(const OnboardingScreen()),
-    );
+    try {
+      final account =
+          await GoogleSignIn(scopes: ['email', 'profile']).signIn();
+      if (account == null) return; // User cancelled
+      final res = await ApiService.oauthLogin(
+        account.email,
+        account.displayName,
+        'google',
+      );
+      await _completeOAuth(res);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Google Sign-In failed: $e'),
+          backgroundColor: AppColors.obsidianCard,
+        ),
+      );
+    }
   }
 
   void _handleAppleTap() async {
     HapticFeedback.lightImpact();
-    await SessionService.setLoggedIn(true);
-    if (!mounted) return;
-    Navigator.of(context).push(
-      VivrCurves.route(const OnboardingScreen()),
-    );
+    try {
+      final cred = await SignInWithApple.getAppleIDCredential(
+        scopes: [
+          AppleIDAuthorizationScopes.email,
+          AppleIDAuthorizationScopes.fullName,
+        ],
+      );
+      final email = cred.email ??
+          '${cred.userIdentifier ?? DateTime.now().millisecondsSinceEpoch}@privaterelay.appleid.com';
+      final fullName = [cred.givenName, cred.familyName]
+          .whereType<String>()
+          .join(' ')
+          .trim();
+      final res = await ApiService.oauthLogin(
+        email,
+        fullName.isEmpty ? null : fullName,
+        'apple',
+      );
+      await _completeOAuth(res);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Apple Sign-In failed: $e'),
+          backgroundColor: AppColors.obsidianCard,
+        ),
+      );
+    }
   }
 
   @override

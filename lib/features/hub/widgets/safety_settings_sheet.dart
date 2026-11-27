@@ -8,6 +8,8 @@ import 'package:vivr/core/services/session_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
 import 'package:vivr/features/auth/screens/auth_screen.dart';
+import 'package:vivr/features/hub/screens/edit_profile_page.dart';
+import 'package:vivr/features/hub/screens/legal_info_pages.dart';
 import 'package:vivr/features/onboarding/screens/onboarding_screen.dart';
 
 /// Screen 9: Safety, Privacy & Account Controls (SafetySettingsSheet).
@@ -58,15 +60,17 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
       );
   }
 
-  void _reverifySelfie() {
+  Future<void> _reverifySelfie() async {
     HapticFeedback.mediumImpact();
-    setState(() => _reverifying = true);
-    Future.delayed(const Duration(milliseconds: 1500), () {
-      if (!mounted) return;
-      HapticFeedback.heavyImpact();
-      setState(() => _reverifying = false);
-      _toast('Selfie verified! Trust signature refreshed.');
-    });
+    final draft = await SessionService.getUserDraft();
+    if (!mounted) return;
+    final ok = await LiveSelfieReverifyPage.show(
+      context,
+      draft: draft,
+    );
+    if (ok == true && mounted) {
+      _toast('Live selfie verified! Trust signature refreshed for 7 days.');
+    }
   }
 
   void _showBlockReportGuide() {
@@ -263,6 +267,116 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                           alignment: Alignment.center,
                           child: const Text(
                             'Log Out',
+                            style: TextStyle(
+                              color: AppColors.error,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _confirmDeleteAccount() {
+    HapticFeedback.heavyImpact();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.obsidianCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        final bottomNav = MediaQuery.of(ctx).viewPadding.bottom;
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(24, 20, 24, bottomNav > 0 ? 16 : 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.glassBorder,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'Delete Account Permanently?',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Your profile, matches, active chats, and verification data will be permanently deleted.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: VelvetPress(
+                        onTap: () => Navigator.pop(ctx),
+                        child: Container(
+                          height: 50,
+                          decoration: BoxDecoration(
+                            color: AppColors.glassFill,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: AppColors.glassBorder),
+                          ),
+                          alignment: Alignment.center,
+                          child: const Text(
+                            'Cancel',
+                            style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: VelvetPress(
+                        onTap: () async {
+                          Navigator.pop(ctx);
+                          Navigator.pop(context);
+                          await ApiService.deleteAccount();
+                          await SessionService.logout();
+                          if (!context.mounted) return;
+                          Navigator.of(context).pushAndRemoveUntil(
+                            VivrCurves.route(const AuthScreen()),
+                            (route) => false,
+                          );
+                        },
+                        child: Container(
+                          height: 50,
+                          decoration: BoxDecoration(
+                            color: AppColors.error.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: AppColors.error.withValues(alpha: 0.55),
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: const Text(
+                            'Delete',
                             style: TextStyle(
                               color: AppColors.error,
                               fontSize: 14.5,
@@ -571,15 +685,15 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: _BentoActionTile(
-                              icon: Icons.auto_awesome_outlined,
-                              title: 'Replay Intro',
-                              subtitle: 'Identity steps',
+                              icon: Icons.edit_outlined,
+                              title: 'Edit Profile',
+                              subtitle: 'Photos & info',
                               accent: AppColors.electricViolet,
-                              onTap: () {
+                              onTap: () async {
+                                final draft = await SessionService.getUserDraft();
+                                if (!context.mounted) return;
                                 Navigator.pop(context);
-                                Navigator.of(context).push(
-                                  VivrCurves.route(const OnboardingScreen()),
-                                );
+                                EditProfilePage.open(context, draft);
                               },
                             ),
                           ),
@@ -588,44 +702,121 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
 
                       const SizedBox(height: 20),
 
-                      // ── Account & Legal Split Row ──
-                      const _SectionTitle('ACCOUNT & LEGAL'),
+                      // ── About Sivon Technologies & Legal ──
+                      const _SectionTitle('ABOUT & LEGAL • SIVON TECHNOLOGIES'),
                       const SizedBox(height: 10),
 
-                      Row(
-                        children: [
-                          Expanded(
-                            child: VelvetPress(
-                              onTap: _showTermsPolicy,
-                              child: Container(
-                                height: 50,
+                      VelvetPress(
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          Navigator.of(context).push(
+                            VivrCurves.route(const AboutVivrPage()),
+                          );
+                        },
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                AppColors.roseGold.withValues(alpha: 0.08),
+                                AppColors.electricViolet.withValues(alpha: 0.12),
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: AppColors.electricViolet
+                                  .withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 36,
+                                height: 36,
                                 decoration: BoxDecoration(
-                                  color: AppColors.glassFill,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border:
-                                      Border.all(color: AppColors.glassBorder),
+                                  shape: BoxShape.circle,
+                                  color: Colors.white.withValues(alpha: 0.06),
                                 ),
-                                child: const Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
+                                child: const Icon(
+                                  Icons.apartment_rounded,
+                                  color: AppColors.roseGold,
+                                  size: 18,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Icon(Icons.description_outlined,
-                                        color: AppColors.textSecondary,
-                                        size: 17),
-                                    SizedBox(width: 7),
                                     Text(
-                                      'Terms & Privacy',
+                                      'About Vivr',
                                       style: TextStyle(
                                         color: AppColors.textPrimary,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    SizedBox(height: 1),
+                                    Text(
+                                      'Built by Sivon Technologies • vivr.in',
+                                      style: TextStyle(
+                                        color: AppColors.textSecondary,
+                                        fontSize: 11.5,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                color: AppColors.textMuted,
+                                size: 20,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _BentoActionTile(
+                              icon: Icons.gavel_rounded,
+                              title: 'Terms',
+                              subtitle: 'Conditions',
+                              accent: AppColors.roseGold,
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                Navigator.of(context).push(
+                                  VivrCurves.route(const TermsConditionsPage()),
+                                );
+                              },
                             ),
                           ),
                           const SizedBox(width: 10),
+                          Expanded(
+                            child: _BentoActionTile(
+                              icon: Icons.privacy_tip_outlined,
+                              title: 'Privacy',
+                              subtitle: 'DPDP Act 2023',
+                              accent: AppColors.electricViolet,
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                Navigator.of(context).push(
+                                  VivrCurves.route(const PrivacyPolicyPage()),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 14),
+
+                      Row(
+                        children: [
                           Expanded(
                             child: VelvetPress(
                               onTap: _confirmLogout,
@@ -652,6 +843,40 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                                         color: AppColors.error,
                                         fontSize: 13,
                                         fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: VelvetPress(
+                              onTap: _confirmDeleteAccount,
+                              child: Container(
+                                height: 50,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.04),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color:
+                                        AppColors.error.withValues(alpha: 0.25),
+                                  ),
+                                ),
+                                child: const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.delete_outline_rounded,
+                                        color: AppColors.textSecondary,
+                                        size: 17),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Delete Account',
+                                      style: TextStyle(
+                                        color: AppColors.textSecondary,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ],

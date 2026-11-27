@@ -3,11 +3,17 @@ import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:zego_uikit/zego_uikit.dart';
+import 'package:zego_uikit_prebuilt_call/zego_uikit_prebuilt_call.dart';
 import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
+import 'package:vivr/core/services/api_service.dart';
+import 'package:vivr/core/services/zego_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
+import 'package:vivr/core/widgets/vivr_photo.dart';
 import 'package:vivr/features/hub/screens/video_call_screen.dart';
+import 'package:vivr/features/hub/widgets/vibe_share_card_sheet.dart';
 
 /// Screen 7 Part A: Dedicated "2-Minute Blind Vibe Call" Room (Full-Screen Dark Lounge).
 /// Video is locked until 2 minutes completes. Once revealed mutually, launches HD Video Call & allows adding to Chats.
@@ -53,6 +59,10 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
   bool _bothRevealed = false;
   bool _addedToChat = false;
   int _partnerIndex = 0;
+  List<VerifiedProfile> _partners = [];
+  bool _zegoJoined = false;
+  bool _partnerConnected = false;
+  StreamSubscription? _zegoUserSub;
 
   bool get _isVideoUnlocked => _secondsLeft <= 0 || _bothRevealed;
 
@@ -69,6 +79,10 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
   @override
   void initState() {
     super.initState();
+    if (widget.room != null) {
+      ApiService.joinVibeRoom(widget.room!.id);
+    }
+    _initPartnersAndAudio();
     _auraCtrl = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 5),
@@ -78,7 +92,10 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
       vsync: this,
       duration: const Duration(milliseconds: 2200),
     )..repeat(reverse: true);
+  }
 
+  void _startCountdown() {
+    if (_timer != null) return;
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) {
         t.cancel();
@@ -92,8 +109,57 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
     });
   }
 
+  Future<void> _initPartnersAndAudio() async {
+    final live = await ApiService.getDiscoveryFeed();
+    if (mounted && live != null && live.isNotEmpty) {
+      setState(() => _partners = live);
+    }
+    await _connectBlindAudio();
+  }
+
+  Future<void> _connectBlindAudio() async {
+    try {
+      final cfg = await ZegoService.loadConfig();
+      await ZegoUIKit().init(appID: cfg.appId, appSign: cfg.appSign);
+      ZegoUIKit().login(cfg.userId, cfg.userName);
+      final callId =
+          ZegoService.blindRoomCallId(widget.room?.id ?? _currentPartner.id);
+      await ZegoUIKit().joinRoom(callId);
+      ZegoUIKit().turnCameraOn(false);
+      ZegoUIKit().turnMicrophoneOn(!_micMuted);
+      ZegoUIKit().setAudioOutputToSpeaker(true);
+      _zegoJoined = true;
+
+      _zegoUserSub?.cancel();
+      _zegoUserSub = ZegoUIKit().getUserListStream().listen((users) {
+        if (!mounted) return;
+        final hasRemote = users.length >= 2;
+        if (hasRemote && !_partnerConnected) {
+          setState(() => _partnerConnected = true);
+          _startCountdown();
+        }
+      });
+    } catch (_) {
+      // Graceful fallback if audio hardware/permissions unavailable
+    }
+  }
+
+  Future<void> _leaveBlindAudio() async {
+    await _zegoUserSub?.cancel();
+    _zegoUserSub = null;
+    if (!_zegoJoined) return;
+    _zegoJoined = false;
+    try {
+      await ZegoUIKit().leaveRoom();
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
+    _leaveBlindAudio();
+    if (widget.room != null) {
+      ApiService.leaveVibeRoom(widget.room!.id);
+    }
     _timer?.cancel();
     _auraCtrl.dispose();
     _breathCtrl.dispose();
@@ -107,7 +173,7 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
   }
 
   VerifiedProfile get _currentPartner {
-    final list = VivrMockData.discoveryFeed;
+    final list = _partners.isNotEmpty ? _partners : VivrMockData.discoveryFeed;
     return list[_partnerIndex % list.length];
   }
 
@@ -147,13 +213,17 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
 
   void _nextSpark() {
     HapticFeedback.lightImpact();
+    _timer?.cancel();
+    _timer = null;
     setState(() {
       _partnerIndex++;
       _secondsLeft = 120;
+      _partnerConnected = false;
       _myReveal = false;
       _bothRevealed = false;
       _addedToChat = false;
     });
+    _leaveBlindAudio().then((_) => _connectBlindAudio());
   }
 
   void _addAndGoToChat() {
@@ -322,8 +392,9 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
                             onGoToChat: _addAndGoToChat,
                           )
                         : _AuraCoreView(
-                            key: const ValueKey('blind-aura-core'),
+                            key: ValueKey('blind-aura-${partner.id}'),
                             breathAnimation: _breathCtrl,
+                            partnerPhoto: partner.photos.first,
                             micMuted: _micMuted,
                             myReveal: _myReveal,
                             isVideoUnlocked: _isVideoUnlocked,
@@ -462,7 +533,9 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
                                           ),
                                           const SizedBox(width: 8),
                                           Text(
-                                            'Video in $_clock',
+                                            _partnerConnected
+                                                ? 'Video in $_clock'
+                                                : 'Waiting for partner…',
                                             style: const TextStyle(
                                               color: AppColors.textMuted,
                                               fontSize: 14,
@@ -487,7 +560,9 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
                         tooltip: _micMuted ? 'Unmute' : 'Mute',
                         onTap: () {
                           HapticFeedback.selectionClick();
-                          setState(() => _micMuted = !_micMuted);
+                          final nextMuted = !_micMuted;
+                          setState(() => _micMuted = nextMuted);
+                          ZegoUIKit().turnMicrophoneOn(!nextMuted);
                         },
                       ),
                     ],
@@ -504,6 +579,7 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
 
 class _AuraCoreView extends StatelessWidget {
   final Animation<double> breathAnimation;
+  final String partnerPhoto;
   final bool micMuted;
   final bool myReveal;
   final bool isVideoUnlocked;
@@ -513,6 +589,7 @@ class _AuraCoreView extends StatelessWidget {
   const _AuraCoreView({
     super.key,
     required this.breathAnimation,
+    required this.partnerPhoto,
     required this.micMuted,
     required this.myReveal,
     required this.isVideoUnlocked,
@@ -525,12 +602,12 @@ class _AuraCoreView extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Sleek circular/squircle Aura Core with animated breathing soundwave bars
+        // Sleek circular Aura Core with soft-blurred partner photo + soundwave bars
         AnimatedBuilder(
           animation: breathAnimation,
           builder: (_, __) {
             final breath = breathAnimation.value;
-            final coreSize = 170.0 + (breath * 14.0);
+            final coreSize = 178.0 + (breath * 14.0);
             return Container(
               width: coreSize,
               height: coreSize,
@@ -553,19 +630,32 @@ class _AuraCoreView extends StatelessWidget {
               ),
               alignment: Alignment.center,
               child: Container(
-                width: 110,
-                height: 110,
+                width: 126,
+                height: 126,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: const Color(0xFF121118),
                   border: Border.all(
-                    color: AppColors.glassBorder,
+                    color: AppColors.roseGold.withValues(alpha: 0.35),
+                    width: 1.5,
                   ),
                 ),
-                alignment: Alignment.center,
-                child: _BreathingSoundwaveBars(
-                  t: breath,
-                  muted: micMuted,
+                clipBehavior: Clip.antiAlias,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                      child: VivrPhoto(partnerPhoto, fit: BoxFit.cover),
+                    ),
+                    Container(color: Colors.black.withValues(alpha: 0.32)),
+                    Center(
+                      child: _BreathingSoundwaveBars(
+                        t: breath,
+                        muted: micMuted,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             );
@@ -694,7 +784,7 @@ class _RevealedMatchCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Image.asset(partner.photos.first, fit: BoxFit.cover),
+                  VivrPhoto(partner.photos.first, fit: BoxFit.cover),
                   Container(
                     decoration: const BoxDecoration(
                       gradient: LinearGradient(
@@ -805,6 +895,42 @@ class _RevealedMatchCard extends StatelessWidget {
                                   : AppColors.textPrimary,
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  // Share Vibe Card (Rose-to-Violet gradient button)
+                  VelvetPress(
+                    onTap: () => VibeShareCardSheet.show(
+                      context,
+                      partner: partner,
+                    ),
+                    child: Container(
+                      height: 44,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        gradient: AppColors.primaryGradientHorizontal,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.ios_share_rounded,
+                            color: AppColors.obsidian,
+                            size: 16,
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'Share Vibe Card',
+                            style: TextStyle(
+                              color: AppColors.obsidian,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ],

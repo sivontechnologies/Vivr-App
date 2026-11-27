@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/constants/app_constants.dart';
+import 'core/services/notification_service.dart';
 import 'features/splash/screens/splash_screen.dart';
 import 'features/onboarding/screens/onboarding_screen.dart';
 import 'features/hub/screens/vivr_main_shell.dart';
@@ -34,6 +35,9 @@ Future<void> main() async {
   //   url: AppConstants.supabaseUrl,
   //   anonKey: AppConstants.supabaseAnonKey,
   // );
+
+  // Initialize Firebase & FCM Push Notifications
+  await NotificationService.init();
 
   runApp(const VivrApp());
 }

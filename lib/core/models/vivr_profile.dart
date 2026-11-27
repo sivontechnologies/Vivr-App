@@ -9,6 +9,7 @@ class OnboardingDraft {
   String city;
   String vibePrompt;
   bool selfieVerified;
+  int? serverAge;
 
   OnboardingDraft({
     this.firstName = '',
@@ -18,16 +19,17 @@ class OnboardingDraft {
     this.gender = '',
     this.preference = 'Everyone',
     List<String?>? photos,
-    this.city = 'South Delhi',
-    this.vibePrompt = 'Late-night coffee & candid film photos',
+    this.city = '',
+    this.vibePrompt = '',
     this.selfieVerified = false,
+    this.serverAge,
   }) : photos = photos ?? [null, null, null];
 
   int? get calculatedAge {
     final d = int.tryParse(day);
     final m = int.tryParse(month);
     final y = int.tryParse(year);
-    if (d == null || m == null || y == null || year.length < 4) return null;
+    if (d == null || m == null || y == null || year.length < 4) return serverAge;
     if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1940 || y > 2010) return null;
     try {
       final dob = DateTime(y, m, d);

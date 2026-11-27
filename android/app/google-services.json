@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "689639794173",
+    "project_id": "vivr-dating",
+    "storage_bucket": "vivr-dating.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:689639794173:android:e5c6346b5ff57166af6594",
+        "android_client_info": {
+          "package_name": "com.vivr.vivr"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD5W0sywTrfXISJ6aAlQAMFmLFY6UlJuEo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

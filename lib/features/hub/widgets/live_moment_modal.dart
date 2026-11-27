@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
+import 'package:vivr/core/services/api_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
+import 'package:vivr/core/widgets/vivr_photo.dart';
 
 /// Screen 7 Part B: "Dual-Camera Real-Time Moment" Capture Modal (Unfiltered Check).
 class LiveMomentModal extends StatefulWidget {
@@ -68,6 +70,9 @@ class _LiveMomentModalState extends State<LiveMomentModal>
     if (_momentLocked || _secondsLeft == 0) return;
     HapticFeedback.heavyImpact();
     setState(() => _momentLocked = true);
+    final rearPhoto = VivrMockData.sampleGalleryPhotos[2];
+    final frontPhoto = VivrMockData.sampleGalleryPhotos[0];
+    ApiService.postLiveMoment(frontPhoto, rearPhoto);
   }
 
   @override
@@ -171,7 +176,7 @@ class _LiveMomentModalState extends State<LiveMomentModal>
                     fit: StackFit.expand,
                     children: [
                       // Main Frame: Mock rear / scene view
-                      Image.asset(
+                      VivrPhoto(
                         rearPhoto,
                         fit: BoxFit.cover,
                       ),
@@ -240,7 +245,7 @@ class _LiveMomentModalState extends State<LiveMomentModal>
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
-                                Image.asset(
+                                VivrPhoto(
                                   frontPhoto,
                                   fit: BoxFit.cover,
                                 ),

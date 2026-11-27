@@ -3,20 +3,29 @@ import 'package:flutter/services.dart';
 import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
 import 'package:vivr/core/services/session_service.dart';
+import 'package:vivr/core/services/subscription_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
 import 'package:vivr/core/widgets/vivr_curved_header.dart';
+import 'package:vivr/core/widgets/vivr_photo.dart';
 import 'package:vivr/features/auth/screens/auth_screen.dart';
+import 'package:vivr/features/hub/screens/edit_profile_page.dart';
 import 'package:vivr/features/hub/widgets/safety_settings_sheet.dart';
+import 'package:vivr/features/hub/widgets/vivr_paywall_sheet.dart';
 import 'package:vivr/features/onboarding/screens/onboarding_screen.dart';
 
 /// Screen 6: Profile & Identity (only the user's own identity).
 class ProfileTab extends StatelessWidget {
   final OnboardingDraft draft;
+  final List<String> inviteCodes;
+  final VoidCallback? onProfileUpdated;
 
-  const ProfileTab({super.key, required this.draft});
-
-  static const _inviteCodes = ['VIVR-7X9', 'VIVR-4M2', 'VIVR-9K5'];
+  const ProfileTab({
+    super.key,
+    required this.draft,
+    this.inviteCodes = const ['VIVR-7X9', 'VIVR-4M2', 'VIVR-9K5'],
+    this.onProfileUpdated,
+  });
 
   void _toast(BuildContext context, String msg) {
     ScaffoldMessenger.of(context)
@@ -47,9 +56,9 @@ class ProfileTab extends StatelessWidget {
     final displayCity =
         draft.city.trim().isNotEmpty ? draft.city.trim() : 'South Delhi';
     final displayPhoto = draft.photos.firstWhere(
-      (p) => p != null,
-      orElse: () => VivrMockData.sampleGalleryPhotos.first,
-    )!;
+      (p) => p != null && p.trim().isNotEmpty,
+      orElse: () => null,
+    );
     final displayPrompt = draft.vibePrompt.trim().isNotEmpty
         ? draft.vibePrompt.trim()
         : 'Late-night coffee & candid film photos';
@@ -128,12 +137,27 @@ class ProfileTab extends StatelessWidget {
                   color: AppColors.obsidian,
                 ),
                 child: ClipOval(
-                  child: Image.asset(
-                    displayPhoto,
-                    fit: BoxFit.cover,
-                    width: double.infinity,
-                    height: double.infinity,
-                  ),
+                  child: displayPhoto != null
+                      ? VivrPhoto(
+                          displayPhoto,
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          height: double.infinity,
+                        )
+                      : Container(
+                          decoration: const BoxDecoration(
+                            gradient: AppColors.primaryGradient,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            displayName[0].toUpperCase(),
+                            style: const TextStyle(
+                              color: AppColors.obsidian,
+                              fontSize: 28,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -219,25 +243,186 @@ class ProfileTab extends StatelessWidget {
         const _SectionLabel('YOUR VIBE CHECK CARD'),
         const SizedBox(height: 12),
         _VibeCheckCard(
-          photo: displayPhoto,
+          photo: displayPhoto ?? '',
           name: displayName,
           age: displayAge,
           city: displayCity,
           prompt: displayPrompt,
         ),
         const SizedBox(height: 14),
-        VelvetGradientButton(
-          label: 'Share to Story',
-          icon: Icons.ios_share_rounded,
-          height: 52,
-          onTap: () => _toast(context, 'Vibe Card ready for your Story.'),
+        Row(
+          children: [
+            Expanded(
+              child: VelvetPress(
+                onTap: () async {
+                  final updated = await EditProfilePage.open(context, draft);
+                  if (updated == true) onProfileUpdated?.call();
+                },
+                child: Container(
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: AppColors.obsidianCard,
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(color: AppColors.glassBorder),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.edit_outlined,
+                          color: AppColors.roseGold, size: 18),
+                      SizedBox(width: 8),
+                      Text(
+                        'Edit Profile',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: VelvetGradientButton(
+                label: 'Share Card',
+                icon: Icons.ios_share_rounded,
+                height: 52,
+                onTap: () => _toast(context, 'Vibe Card ready for your Story.'),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 22),
+
+        // ── 3B. Membership & Plan Card ──
+        ListenableBuilder(
+          listenable: SubscriptionService.instance,
+          builder: (context, _) {
+            final ent = SubscriptionService.instance.entitlements;
+            final isVip = ent.rawTier == 'vip';
+            final isClub = ent.rawTier == 'club';
+            final accent = isVip
+                ? const Color(0xFFF43F5E)
+                : isClub
+                    ? AppColors.electricViolet
+                    : AppColors.roseGold;
+            return Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.obsidianCard,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: accent.withValues(alpha: 0.45)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      isVip
+                          ? Icons.workspace_premium_rounded
+                          : Icons.verified_rounded,
+                      color: accent,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                ent.displayPlanName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppColors.textPrimary,
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (ent.badge != null) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: accent.withValues(alpha: 0.2),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  ent.badge!.toUpperCase(),
+                                  style: TextStyle(
+                                    color: accent,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${ent.maxChatSlots} Active Chats • ${ent.blindCallsPerDay < 0 ? 'Unlimited' : '${ent.blindCallsRemaining}/${ent.blindCallsPerDay}'} Blind Calls',
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  VelvetPress(
+                    onTap: () => VivrPaywallSheet.show(context),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: AppColors.primaryGradient,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        isVip ? 'Plans' : 'Upgrade',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 22),
 
         // ── 4. VIP Invite Codes ──
         const _SectionLabel('3 VIP INVITE CODES'),
         const SizedBox(height: 12),
-        ..._inviteCodes.map((c) => Padding(
+        ...(inviteCodes.isNotEmpty
+                ? inviteCodes
+                : const ['VIVR-7X9', 'VIVR-4M2', 'VIVR-9K5'])
+            .map((c) => Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: _InviteCodeRow(code: c),
             )),
@@ -283,14 +468,13 @@ class ProfileTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 _SettingsRow(
-                  icon: Icons.auto_awesome_outlined,
-                  title: 'Replay Onboarding Flow',
-                  subtitle: 'Preview the identity steps again',
-                  onTap: () {
+                  icon: Icons.edit_outlined,
+                  title: 'Edit Profile',
+                  subtitle: 'Update your photos, name, city & vibe',
+                  onTap: () async {
                     Navigator.pop(ctx);
-                    Navigator.of(context).push(
-                      VivrCurves.route(const OnboardingScreen()),
-                    );
+                    final updated = await EditProfilePage.open(context, draft);
+                    if (updated == true) onProfileUpdated?.call();
                   },
                 ),
                 const SizedBox(height: 10),
@@ -478,7 +662,7 @@ class _VibeCheckCard extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Image.asset(photo, fit: BoxFit.cover),
+              VivrPhoto(photo, fit: BoxFit.cover),
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(

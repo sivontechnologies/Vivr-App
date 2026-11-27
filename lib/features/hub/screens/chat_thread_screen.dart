@@ -1,12 +1,16 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
+import 'package:vivr/core/services/api_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
+import 'package:vivr/core/widgets/vivr_photo.dart';
 import 'package:vivr/features/hub/screens/video_call_screen.dart';
 import 'package:vivr/features/hub/state/chat_store.dart';
 import 'package:vivr/features/hub/widgets/date_voucher_sheet.dart';
+import 'package:vivr/features/hub/widgets/vibe_share_card_sheet.dart';
 
 class ChatThreadScreen extends StatefulWidget {
   final ChatStore store;
@@ -20,26 +24,25 @@ class ChatThreadScreen extends StatefulWidget {
 class _ChatThreadScreenState extends State<ChatThreadScreen> {
   final _ctrl = TextEditingController();
   final _scroll = ScrollController();
-  bool _typing = false;
-  int _replyIndex = 0;
-
-  static const _replies = [
-    'Haha, I like that.',
-    'Tell me more, I am curious.',
-    'We should do a video date this weekend.',
-    'That sounds perfect.',
-  ];
+  final bool _typing = false;
+  Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      widget.store.markRead(widget.thread);
+      widget.store.setOpenThread(widget.thread);
+      widget.store.loadMessages(widget.thread);
+    });
+    _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (mounted) widget.store.loadMessages(widget.thread);
     });
   }
 
   @override
   void dispose() {
+    widget.store.setOpenThread(null);
+    _pollTimer?.cancel();
     _ctrl.dispose();
     _scroll.dispose();
     super.dispose();
@@ -64,39 +67,185 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     _ctrl.clear();
     setState(() => widget.store.send(widget.thread, text));
     _toBottom();
-    setState(() => _typing = true);
-    Future.delayed(const Duration(milliseconds: 1500), () {
-      if (!mounted) return;
-      setState(() {
-        _typing = false;
-        widget.store.send(
-          widget.thread,
-          _replies[_replyIndex++ % _replies.length],
-          mine: false,
-        );
-      });
-      _toBottom();
-    });
   }
 
   void _sendCoffeeInvite() {
     HapticFeedback.mediumImpact();
-    final invite = widget.store.sendCoffeeInvite(widget.thread);
+    widget.store.sendCoffeeInvite(widget.thread);
     setState(() {});
     _toBottom();
-    // Simulated: partner accepts from their side after a pause
-    Future.delayed(const Duration(milliseconds: 2400), () {
-      if (!mounted) return;
-      HapticFeedback.heavyImpact();
-      setState(() => widget.store.acceptCoffeeInvite(widget.thread, invite));
-      _toBottom();
-    });
   }
 
   void _startVideo() {
     HapticFeedback.mediumImpact();
     Navigator.of(context).push(
       VivrCurves.route(VideoCallScreen(profile: widget.thread.profile)),
+    );
+  }
+
+  void _pickAndSendPhoto() {
+    HapticFeedback.lightImpact();
+    final picker = ImagePicker();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.obsidianCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 14),
+              ListTile(
+                leading: const Icon(Icons.photo_library_rounded,
+                    color: AppColors.roseGold),
+                title: const Text('Send from Gallery',
+                    style: TextStyle(color: AppColors.textPrimary)),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final picked = await picker.pickImage(
+                    source: ImageSource.gallery,
+                    imageQuality: 85,
+                    maxWidth: 1600,
+                  );
+                  if (picked != null && mounted) {
+                    await widget.store.sendPhoto(widget.thread, picked.path);
+                    _toBottom();
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.camera_alt_rounded,
+                    color: AppColors.textPrimary),
+                title: const Text('Take a Photo',
+                    style: TextStyle(color: AppColors.textPrimary)),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final picked = await picker.pickImage(
+                    source: ImageSource.camera,
+                    imageQuality: 85,
+                    maxWidth: 1600,
+                  );
+                  if (picked != null && mounted) {
+                    await widget.store.sendPhoto(widget.thread, picked.path);
+                    _toBottom();
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showSafetyOptions() {
+    HapticFeedback.lightImpact();
+    final p = widget.thread.profile;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.obsidianCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        final bottomNav = MediaQuery.of(ctx).viewPadding.bottom;
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(20, 18, 20, bottomNav > 0 ? 14 : 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.glassBorder,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Safety & Match • ${p.name}',
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _SafetyOptionRow(
+                  icon: Icons.auto_awesome_rounded,
+                  title: 'View & Share Vibe Card',
+                  subtitle: 'Generate your verified Vibe Sync story card',
+                  color: AppColors.roseGold,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    VibeShareCardSheet.show(context, partner: p);
+                  },
+                ),
+                const SizedBox(height: 8),
+                _SafetyOptionRow(
+                  icon: Icons.link_off_rounded,
+                  title: 'Unmatch ${p.name}',
+                  subtitle: 'Closes this chat slot and removes the match',
+                  color: AppColors.textPrimary,
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    if (widget.thread.id != null) {
+                      await ApiService.unmatchThread(widget.thread.id!);
+                    }
+                    widget.store.removeThread(widget.thread);
+                    if (mounted) Navigator.of(context).pop();
+                  },
+                ),
+                const SizedBox(height: 8),
+                _SafetyOptionRow(
+                  icon: Icons.flag_outlined,
+                  title: 'Report & Block ${p.name}',
+                  subtitle: 'Report inappropriate conduct & block immediately',
+                  color: AppColors.roseGold,
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    await ApiService.reportUser(
+                      p.id,
+                      'Inappropriate behavior',
+                      alsoBlock: true,
+                    );
+                    widget.store.removeThread(widget.thread);
+                    if (mounted) Navigator.of(context).pop();
+                  },
+                ),
+                const SizedBox(height: 8),
+                _SafetyOptionRow(
+                  icon: Icons.block_rounded,
+                  title: 'Block ${p.name}',
+                  subtitle: 'They cannot message or see your profile again',
+                  color: AppColors.error,
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    await ApiService.blockUser(p.id);
+                    widget.store.removeThread(widget.thread);
+                    if (mounted) Navigator.of(context).pop();
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -114,9 +263,50 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
         return Scaffold(
           backgroundColor: AppColors.obsidian,
           resizeToAvoidBottomInset: true,
-          body: SafeArea(
-            child: Column(
-          children: [
+          body: Stack(
+            children: [
+              // Subtle ambient velvet glow behind the chat canvas
+              Positioned(
+                top: 90,
+                right: -60,
+                child: IgnorePointer(
+                  child: Container(
+                    width: 240,
+                    height: 240,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          AppColors.roseGold.withValues(alpha: 0.09),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                bottom: 120,
+                left: -70,
+                child: IgnorePointer(
+                  child: Container(
+                    width: 260,
+                    height: 260,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          AppColors.electricViolet.withValues(alpha: 0.10),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              SafeArea(
+                child: Column(
+              children: [
             // Luxury Editorial Top Header
             Container(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -160,7 +350,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                       ),
                     ),
                     child: ClipOval(
-                      child: Image.asset(p.photos.first, fit: BoxFit.cover),
+                      child: VivrPhoto(p.photos.first, fit: BoxFit.cover),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -216,7 +406,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                               color: AppColors.textPrimary, size: 16),
                           SizedBox(width: 6),
                           Text(
-                            'HD Video Date',
+                            'Video',
                             style: TextStyle(
                               color: AppColors.textPrimary,
                               fontSize: 12,
@@ -227,13 +417,75 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  VelvetPress(
+                    onTap: _showSafetyOptions,
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: AppColors.glassFill,
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(color: AppColors.glassBorder),
+                      ),
+                      child: const Icon(
+                        Icons.more_vert_rounded,
+                        color: AppColors.textSecondary,
+                        size: 18,
+                      ),
+                    ),
+                  ),
                 ],
+              ),
+            ),
+
+            // Ephemeral Privacy Pill (6-hour seen auto-delete)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.07),
+                  ),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.timer_outlined,
+                      color: AppColors.textMuted,
+                      size: 13,
+                    ),
+                    SizedBox(width: 6),
+                    Text(
+                      'Seen messages auto-delete after 6h',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
 
             // Messages
             Expanded(
-              child: ListView.builder(
+              child: msgs.isEmpty && !_typing
+                  ? _EmptyVibeSparkView(
+                      partnerName: p.name,
+                      sharedVibe: p.sharedVibe,
+                      onSelectOpener: (text) {
+                        HapticFeedback.lightImpact();
+                        widget.store.send(widget.thread, text, mine: true);
+                        _toBottom();
+                      },
+                    )
+                  : ListView.builder(
                 controller: _scroll,
                 physics: const BouncingScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
@@ -243,10 +495,16 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                     return const _Bubble(text: '•  •  •', mine: false);
                   }
                   if (msgs[i].invite != null) {
+                    final inv = msgs[i].invite!;
                     return _InviteBubble(
                       key: ValueKey('${widget.thread.profile.id}-$i'),
                       partnerName: p.name,
-                      accepted: msgs[i].invite!.accepted,
+                      mine: msgs[i].mine,
+                      accepted: inv.accepted,
+                      onAccept: () {
+                        HapticFeedback.heavyImpact();
+                        widget.store.acceptCoffeeInvite(widget.thread, inv);
+                      },
                       onViewVoucher: () => DateVoucherSheet.show(
                         context,
                         p,
@@ -259,6 +517,13 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                           _toBottom();
                         },
                       ),
+                    );
+                  }
+                  if (msgs[i].isImage) {
+                    return _PhotoBubble(
+                      key: ValueKey('${widget.thread.profile.id}-img-$i'),
+                      imageSource: msgs[i].imageSource,
+                      mine: msgs[i].mine,
                     );
                   }
                   return _Bubble(
@@ -344,6 +609,24 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
               child: Row(
                 children: [
+                  VelvetPress(
+                    onTap: _pickAndSendPhoto,
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: AppColors.obsidianCard,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.glassBorder),
+                      ),
+                      child: const Icon(
+                        Icons.photo_outlined,
+                        color: AppColors.roseGold,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -389,7 +672,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
           ],
         ),
       ),
-    );
+            ],
+          ),
+        );
       },
     );
   }
@@ -397,12 +682,16 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
 
 class _InviteBubble extends StatelessWidget {
   final String partnerName;
+  final bool mine;
   final bool accepted;
+  final VoidCallback onAccept;
   final VoidCallback onViewVoucher;
   const _InviteBubble({
     super.key,
     required this.partnerName,
+    required this.mine,
     required this.accepted,
+    required this.onAccept,
     required this.onViewVoucher,
   });
 
@@ -417,7 +706,7 @@ class _InviteBubble extends StatelessWidget {
         child: Transform.translate(offset: Offset(0, 14 * (1 - t)), child: child),
       ),
       child: Align(
-        alignment: Alignment.centerRight,
+        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
         child: Container(
           margin: const EdgeInsets.only(bottom: 8),
           width: MediaQuery.of(context).size.width * 0.74,
@@ -459,11 +748,35 @@ class _InviteBubble extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 accepted
-                    ? '$partnerName accepted. Your complimentary coffee voucher is ready.'
-                    : 'Waiting for $partnerName to accept…',
+                    ? 'Confirmed! Your complimentary coffee voucher is ready.'
+                    : (mine
+                        ? 'Waiting for $partnerName to accept…'
+                        : '$partnerName invited you for a coffee date.'),
                 style: const TextStyle(
                     color: AppColors.textSecondary, fontSize: 12.5),
               ),
+              if (!accepted && !mine) ...[
+                const SizedBox(height: 10),
+                VelvetPress(
+                  onTap: onAccept,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      gradient: AppColors.primaryGradientHorizontal,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Text(
+                      'Accept Coffee Date',
+                      style: TextStyle(
+                        color: AppColors.obsidian,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
               if (accepted) ...[
                 const SizedBox(height: 10),
                 VelvetPress(
@@ -488,6 +801,66 @@ class _InviteBubble extends StatelessWidget {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SafetyOptionRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _SafetyOptionRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return VelvetPress(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.glassFill,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.glassBorder),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: color, size: 20),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -545,6 +918,235 @@ class _Bubble extends StatelessWidget {
               height: 1.3,
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact 156x156 rounded photo thumbnail in chat; tapping opens full-screen viewer.
+class _PhotoBubble extends StatelessWidget {
+  final String imageSource;
+  final bool mine;
+
+  const _PhotoBubble({
+    super.key,
+    required this.imageSource,
+    required this.mine,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: GestureDetector(
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => _FullScreenPhotoViewer(imageSource: imageSource),
+            ),
+          );
+        },
+        child: Container(
+          width: 156,
+          height: 156,
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: mine
+                  ? AppColors.roseGold.withValues(alpha: 0.4)
+                  : AppColors.glassBorder,
+            ),
+            color: AppColors.obsidianCard,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                VivrPhoto(imageSource, fit: BoxFit.cover),
+                Positioned(
+                  right: 7,
+                  bottom: 7,
+                  child: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.fullscreen_rounded,
+                      color: Colors.white,
+                      size: 14,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyVibeSparkView extends StatelessWidget {
+  final String partnerName;
+  final String sharedVibe;
+  final ValueChanged<String> onSelectOpener;
+
+  const _EmptyVibeSparkView({
+    required this.partnerName,
+    required this.sharedVibe,
+    required this.onSelectOpener,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final first = partnerName.split(' ').first;
+    final openers = [
+      'Your energy caught me first ✨',
+      'What’s a late-night song you never skip?',
+      'Coffee this week or a spontaneous drive? ☕',
+    ];
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    AppColors.roseGold.withValues(alpha: 0.18),
+                    AppColors.electricViolet.withValues(alpha: 0.18),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: AppColors.roseGold.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Text(
+                'Matched on $sharedVibe',
+                style: const TextStyle(
+                  color: AppColors.roseGold,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Break the silence with $first',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'No small talk — tap a vibe opener or write your own.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 12.5,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ...openers.map(
+              (line) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: VelvetPress(
+                  onTap: () => onSelectOpener(line),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 11),
+                    decoration: BoxDecoration(
+                      color: AppColors.obsidianCard,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.glassBorder),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            line,
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.arrow_forward_rounded,
+                          color: AppColors.roseGold,
+                          size: 16,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FullScreenPhotoViewer extends StatelessWidget {
+  final String imageSource;
+  const _FullScreenPhotoViewer({required this.imageSource});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Center(
+              child: InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 4.0,
+                child: VivrPhoto(imageSource, fit: BoxFit.contain),
+              ),
+            ),
+            Positioned(
+              top: 14,
+              right: 16,
+              child: VelvetPress(
+                onTap: () => Navigator.of(context).pop(),
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.65),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white24),
+                  ),
+                  child: const Icon(
+                    Icons.close_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

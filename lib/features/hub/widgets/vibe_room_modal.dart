@@ -7,6 +7,8 @@ import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
+import 'package:vivr/core/widgets/vivr_photo.dart';
+import 'package:vivr/features/hub/widgets/vibe_share_card_sheet.dart';
 
 class VibeRoomModal extends StatefulWidget {
   final VibeRoomPreview room;
@@ -299,7 +301,7 @@ class _VibeRoomModalState extends State<VibeRoomModal>
                                       child: child,
                                     );
                                   },
-                                  child: Image.asset(
+                                  child: VivrPhoto(
                                     partner.photos.first,
                                     fit: BoxFit.cover,
                                   ),
@@ -631,6 +633,14 @@ class _VibeRoomModalState extends State<VibeRoomModal>
                               HapticFeedback.heavyImpact();
                               setState(() => _mutualChatMatched = true);
                               widget.onMutualChatAdded?.call(partner);
+                              VibeUnlockedModal.show(
+                                context,
+                                partner: partner,
+                                onSayHello: () {
+                                  if (mounted) Navigator.pop(context);
+                                  widget.onOpenChats?.call();
+                                },
+                              );
                             });
                           },
                           child: Container(
