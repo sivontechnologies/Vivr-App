@@ -114,7 +114,10 @@ class ChatStore extends ChangeNotifier {
     super.dispose();
   }
 
-  VerifiedProfile _mapPartner(Map<String, dynamic> p) {
+  VerifiedProfile _mapPartner(
+    Map<String, dynamic> p, {
+    bool isVipSender = false,
+  }) {
     final rawPhotos = (p['photos'] as List?)?.cast<String>() ?? [];
     return VerifiedProfile(
       id: p['id'].toString(),
@@ -127,6 +130,8 @@ class ChatStore extends ChangeNotifier {
           ? rawPhotos
           : [VivrMockData.sampleGalleryPhotos.first],
       voiceTag: '0:24',
+      vipSpotlight:
+          isVipSender || p['subscription_tier']?.toString() == 'vip',
     );
   }
 
@@ -291,7 +296,10 @@ class ChatStore extends ChangeNotifier {
     for (final t in liveSparks) {
       final partner = t['partner'] as Map<String, dynamic>?;
       if (partner == null) continue;
-      final p = _mapPartner(partner);
+      final p = _mapPartner(
+        partner,
+        isVipSender: t['is_vip_sender'] == true,
+      );
       _sparkThreadIds[p.id] = t['id'].toString();
       sparks.add(p);
     }

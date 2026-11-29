@@ -16,7 +16,11 @@ class ApiService {
     Map<String, dynamic>? body,
     bool auth = true,
   }) async {
-    final timeoutSec = path.contains('/media/upload') ? 45 : 8;
+    final timeoutSec = path.contains('/media/upload')
+        ? 45
+        : path.contains('/subscription/')
+            ? 25
+            : 12;
     for (final base in _baseUrls) {
       final client = HttpClient()
         ..connectionTimeout = Duration(seconds: timeoutSec);
@@ -132,29 +136,41 @@ class ApiService {
             : 'image/jpeg';
     final fileName = trimmed.split(Platform.pathSeparator).last;
 
-    final res = await _request(
-      'POST',
-      '/api/media/upload',
-      body: {
-        'bucket': bucket,
-        'base64': base64Encode(bytes),
-        'mimeType': mimeType,
-        'fileName': fileName,
-      },
-    );
-    if (res['success'] == true && res['url'] is String) {
-      return res['url'] as String;
+    for (int attempt = 0; attempt < 2; attempt++) {
+      final res = await _request(
+        'POST',
+        '/api/media/upload',
+        body: {
+          'bucket': bucket,
+          'base64': base64Encode(bytes),
+          'mimeType': mimeType,
+          'fileName': fileName,
+        },
+      );
+      if (res['success'] == true && res['url'] is String) {
+        return res['url'] as String;
+      }
+      if (attempt == 0) {
+        await Future.delayed(const Duration(milliseconds: 600));
+      }
     }
-    return trimmed;
+    return '';
   }
 
   static Future<void> updateMyProfile(OnboardingDraft draft) async {
-    final rawPhotos = draft.photos.whereType<String>().toList();
-    final photos = await Future.wait(
-      rawPhotos.map(
-        (p) => uploadImageToBucket(filePath: p, bucket: 'profile-photos'),
-      ),
-    );
+    final uploadedUrls = <String>[];
+    for (int i = 0; i < draft.photos.length; i++) {
+      final localOrUrl = draft.photos[i];
+      if (localOrUrl == null || localOrUrl.trim().isEmpty) continue;
+      final url = await uploadImageToBucket(
+        filePath: localOrUrl,
+        bucket: 'profile-photos',
+      );
+      if (url.startsWith('http://') || url.startsWith('https://')) {
+        draft.photos[i] = url;
+        uploadedUrls.add(url);
+      }
+    }
     final promptText = draft.vibePrompt.trim();
     final cityText = draft.city.trim().isNotEmpty ? draft.city.trim() : 'Noida';
     await _request(
@@ -168,7 +184,7 @@ class ApiService {
         if (draft.preference.isNotEmpty) 'interested_in': draft.preference,
         'bio': promptText.isNotEmpty ? promptText : 'Selfie verified • $cityText',
         if (promptText.isNotEmpty) 'vibe_prompt': promptText,
-        if (photos.isNotEmpty) 'photos': photos,
+        if (uploadedUrls.isNotEmpty) 'photos': uploadedUrls,
         'selfie_verified': draft.selfieVerified,
       },
     );
@@ -220,6 +236,8 @@ class ApiService {
             ? rawPhotos
             : [VivrMockData.sampleGalleryPhotos.first],
         voiceTag: '0:24',
+        vipSpotlight:
+            p['vipSpotlight'] == true || p['subscription_tier'] == 'vip',
       );
     }).toList();
   }

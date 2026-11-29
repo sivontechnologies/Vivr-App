@@ -150,7 +150,14 @@ class ChatsTab extends StatelessWidget {
                                   padding: const EdgeInsets.all(2),
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(26),
-                                    gradient: AppColors.primaryGradient,
+                                    gradient: p.vipSpotlight
+                                        ? const LinearGradient(
+                                            colors: [
+                                              Color(0xFFF43F5E),
+                                              Color(0xFFF59E0B),
+                                            ],
+                                          )
+                                        : AppColors.primaryGradient,
                                   ),
                                   child: Container(
                                     padding: const EdgeInsets.all(2),
@@ -193,11 +200,15 @@ class ChatsTab extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  blurred ? 'Secret Vibe' : p.name,
+                                  blurred
+                                      ? (p.vipSpotlight ? 'VIP Vibe ✨' : 'Secret Vibe')
+                                      : (p.vipSpotlight ? '${p.name} · VIP' : p.name),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: AppColors.textPrimary,
+                                  style: TextStyle(
+                                    color: p.vipSpotlight
+                                        ? const Color(0xFFFBBF24)
+                                        : AppColors.textPrimary,
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
                                   ),

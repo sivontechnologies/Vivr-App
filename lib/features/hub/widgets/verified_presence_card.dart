@@ -259,6 +259,55 @@ class _VerifiedPresenceCardState extends State<VerifiedPresenceCard>
                               ),
                             ),
 
+                          // Top-left VIP Spotlight badge
+                          if (widget.profile.vipSpotlight)
+                            Positioned(
+                              top: photos.length > 1 ? 26 : 16,
+                              left: 16,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      Color(0xFFF43F5E),
+                                      Color(0xFFF59E0B),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(20),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: const Color(0xFFF43F5E)
+                                          .withValues(alpha: 0.45),
+                                      blurRadius: 10,
+                                    ),
+                                  ],
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.workspace_premium_rounded,
+                                      color: Colors.white,
+                                      size: 13,
+                                    ),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'VIP SPOTLIGHT',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.7,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+
                           // Bottom Gradient Scrim (#0B0B0F transparent -> solid)
                           Positioned(
                             left: 0,

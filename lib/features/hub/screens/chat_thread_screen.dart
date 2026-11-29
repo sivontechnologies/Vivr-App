@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
 import 'package:vivr/core/services/api_service.dart';
+import 'package:vivr/core/services/subscription_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
 import 'package:vivr/core/widgets/vivr_photo.dart';
@@ -11,6 +12,7 @@ import 'package:vivr/features/hub/screens/video_call_screen.dart';
 import 'package:vivr/features/hub/state/chat_store.dart';
 import 'package:vivr/features/hub/widgets/date_voucher_sheet.dart';
 import 'package:vivr/features/hub/widgets/vibe_share_card_sheet.dart';
+import 'package:vivr/features/hub/widgets/vivr_paywall_sheet.dart';
 
 class ChatThreadScreen extends StatefulWidget {
   final ChatStore store;
@@ -78,6 +80,16 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
 
   void _startVideo() {
     HapticFeedback.mediumImpact();
+    final ent = SubscriptionService.instance.entitlements;
+    if (ent.effectiveTier == 'free' && widget.thread.messages.length < 2) {
+      VivrPaywallSheet.show(
+        context,
+        initialPlanId: 'vip_monthly',
+        reason:
+            'Free plan unlocks HD Video Dates after mutual conversation. Upgrade to Vivr Club or VIP Club for direct HD Video Dates.',
+      );
+      return;
+    }
     Navigator.of(context).push(
       VivrCurves.route(VideoCallScreen(profile: widget.thread.profile)),
     );

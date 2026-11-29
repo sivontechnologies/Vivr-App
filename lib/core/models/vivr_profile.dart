@@ -56,6 +56,7 @@ class VerifiedProfile {
   final String sharedVibe;
   final List<String> photos;
   final String voiceTag;
+  final bool vipSpotlight;
 
   const VerifiedProfile({
     required this.id,
@@ -66,6 +67,7 @@ class VerifiedProfile {
     required this.sharedVibe,
     required this.photos,
     required this.voiceTag,
+    this.vipSpotlight = false,
   });
 }
 

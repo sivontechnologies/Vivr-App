@@ -40,6 +40,7 @@ class VivrPaywallSheet extends StatefulWidget {
 class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
   late String _selectedPlanId;
   bool _submitting = false;
+  String? _errorMsg;
   late final Razorpay _razorpay;
   String? _pendingOrderId;
 
@@ -112,16 +113,10 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
 
   void _handlePaymentError(PaymentFailureResponse response) {
     if (!mounted) return;
-    setState(() => _submitting = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AppColors.obsidian,
-        content: Text(
-          response.message ?? 'Payment cancelled or failed.',
-          style: const TextStyle(color: AppColors.textPrimary),
-        ),
-      ),
-    );
+    setState(() {
+      _submitting = false;
+      _errorMsg = response.message ?? 'Payment cancelled or failed.';
+    });
   }
 
   void _handleExternalWallet(ExternalWalletResponse response) {
@@ -130,15 +125,18 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
   }
 
   Future<void> _onContinue() async {
-    setState(() => _submitting = true);
+    setState(() {
+      _submitting = true;
+      _errorMsg = null;
+    });
     HapticFeedback.lightImpact();
 
-    final res = await ApiService.createSubscriptionOrder(_selectedPlanId);
-    if (!mounted) return;
+    try {
+      final res = await ApiService.createSubscriptionOrder(_selectedPlanId);
+      if (!mounted) return;
 
-    if (res['success'] == true && res['orderId'] != null) {
-      _pendingOrderId = res['orderId']?.toString();
-      try {
+      if (res['success'] == true && res['orderId'] != null) {
+        _pendingOrderId = res['orderId']?.toString();
         _razorpay.open({
           'key': res['keyId'],
           'amount': res['amount'],
@@ -148,35 +146,22 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
           'order_id': res['orderId'],
           'theme': {'color': '#7C3AED'},
         });
-      } catch (e) {
-        if (!mounted) return;
-        setState(() => _submitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppColors.obsidian,
-            content: Text(
-              'Could not open Razorpay checkout: $e',
-              style: const TextStyle(color: AppColors.textPrimary),
-            ),
-          ),
-        );
+        return;
       }
-      return;
-    }
 
-    setState(() => _submitting = false);
-    final isNotConfigured = res['code'] == 'RAZORPAY_NOT_CONFIGURED';
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AppColors.obsidian,
-        content: Text(
-          isNotConfigured
-              ? 'Plan selected! Razorpay payment gateway is being activated — live checkout will open here once keys are linked.'
-              : (res['message']?.toString() ?? 'Could not start checkout.'),
-          style: const TextStyle(color: AppColors.textPrimary),
-        ),
-      ),
-    );
+      setState(() {
+        _submitting = false;
+        _errorMsg = res['code'] == 'RAZORPAY_NOT_CONFIGURED'
+            ? 'Razorpay keys not active on server yet.'
+            : (res['message']?.toString() ?? 'Could not start Razorpay checkout. Please check internet connection.');
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _errorMsg = 'Could not open Razorpay checkout: $e';
+      });
+    }
   }
 
   @override
@@ -410,6 +395,31 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
                     ),
                   ),
                   const SizedBox(height: 18),
+                  if (_errorMsg != null) ...[
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF43F5E).withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: const Color(0xFFF43F5E).withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Text(
+                        _errorMsg!,
+                        style: const TextStyle(
+                          color: Color(0xFFFCA5A5),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                   VelvetGradientButton(
                     label: _submitting
                         ? 'Starting Checkout...'
