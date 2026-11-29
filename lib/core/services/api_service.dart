@@ -4,10 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/services/session_service.dart';
 
-/// Centralized API client communicating with live Vivr Backend (https://vivr.sivontechnologies.com -> Supabase).
+/// Centralized API client communicating with live Vivr Backend (https://backend.vivr.in -> Supabase).
 class ApiService {
   static const List<String> _baseUrls = [
-    'https://vivr.sivontechnologies.com',
+    'https://backend.vivr.in',
   ];
 
   static Future<Map<String, dynamic>> _request(
