@@ -65,12 +65,19 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
   @override
   void initState() {
     super.initState();
-    _selectedPlanId = widget.initialPlanId;
+    final activePlan = SubscriptionService.instance.entitlements.planId;
+    _selectedPlanId = activePlan ?? widget.initialPlanId;
     _razorpay = Razorpay()
       ..on(Razorpay.EVENT_PAYMENT_SUCCESS, _handlePaymentSuccess)
       ..on(Razorpay.EVENT_PAYMENT_ERROR, _handlePaymentError)
       ..on(Razorpay.EVENT_EXTERNAL_WALLET, _handleExternalWallet);
-    SubscriptionService.instance.refresh();
+    SubscriptionService.instance.refresh().then((_) {
+      if (!mounted) return;
+      final refreshedPlan = SubscriptionService.instance.entitlements.planId;
+      if (refreshedPlan != null && refreshedPlan.isNotEmpty) {
+        setState(() => _selectedPlanId = refreshedPlan);
+      }
+    });
   }
 
   @override
@@ -208,19 +215,22 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomPad = MediaQuery.of(context).viewPadding.bottom;
-    final ent = SubscriptionService.instance.entitlements;
-    final activePlanId = ent.planId;
-    final hasPaidPlan = ent.rawTier == 'club' || ent.rawTier == 'vip';
-    final expiresAt = ent.subscriptionExpiresAt;
-    final daysLeft = expiresAt != null
-        ? expiresAt.difference(DateTime.now()).inDays.clamp(0, 365)
-        : 0;
-    final accent =
-        _isVipSelected ? const Color(0xFFF43F5E) : AppColors.electricViolet;
-    final perks = _isVipSelected ? _vipPerks : _clubPerks;
+    return ListenableBuilder(
+      listenable: SubscriptionService.instance,
+      builder: (context, _) {
+        final bottomPad = MediaQuery.of(context).viewPadding.bottom;
+        final ent = SubscriptionService.instance.entitlements;
+        final activePlanId = ent.planId;
+        final hasPaidPlan = ent.rawTier == 'club' || ent.rawTier == 'vip';
+        final expiresAt = ent.subscriptionExpiresAt;
+        final daysLeft = expiresAt != null
+            ? expiresAt.difference(DateTime.now()).inDays.clamp(0, 365)
+            : 0;
+        final accent =
+            _isVipSelected ? const Color(0xFFF43F5E) : AppColors.electricViolet;
+        final perks = _isVipSelected ? _vipPerks : _clubPerks;
 
-    return Container(
+        return Container(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.92,
       ),
@@ -659,6 +669,8 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
           ),
         ],
       ),
+    );
+      },
     );
   }
 

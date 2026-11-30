@@ -304,6 +304,80 @@ class _ExploreTabState extends State<ExploreTab>
 
             const SizedBox(height: 16),
 
+            // ── 0B. Active Club / VIP Status Strip ──
+            ListenableBuilder(
+              listenable: SubscriptionService.instance,
+              builder: (context, _) {
+                final ent = SubscriptionService.instance.entitlements;
+                if (ent.rawTier != 'club' && ent.rawTier != 'vip') {
+                  return const SizedBox.shrink();
+                }
+                final isVip = ent.rawTier == 'vip';
+                final daysLeft = ent.subscriptionExpiresAt != null
+                    ? ent.subscriptionExpiresAt!
+                        .difference(DateTime.now())
+                        .inDays
+                        .clamp(0, 365)
+                    : 30;
+                final accent = isVip
+                    ? const Color(0xFFF43F5E)
+                    : AppColors.electricViolet;
+                return GestureDetector(
+                  onTap: () => VivrPaywallSheet.show(context),
+                  child: Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          accent.withValues(alpha: 0.2),
+                          (isVip ? const Color(0xFFF59E0B) : AppColors.roseGold)
+                              .withValues(alpha: 0.1),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: accent.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          isVip
+                              ? Icons.workspace_premium_rounded
+                              : Icons.auto_awesome_rounded,
+                          color: accent,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            isVip
+                                ? 'Vivr VIP Spotlight Active • $daysLeft days left'
+                                : 'Vivr Club Active • $daysLeft days left',
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppColors.textSecondary,
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+
             // ── 1. Luminous Spotlight: "2-Minute Blind Vibe Room" ──
             _BlindVibeSpotlightCard(
               waveAnimation: _waveCtrl,
