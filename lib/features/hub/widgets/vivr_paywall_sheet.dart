@@ -120,6 +120,10 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
   }
 
   void _handlePaymentError(PaymentFailureResponse response) {
+    ApiService.reportPaymentFailed(
+      planId: _selectedPlanId,
+      reason: response.message,
+    );
     if (!mounted) return;
     setState(() {
       _submitting = false;

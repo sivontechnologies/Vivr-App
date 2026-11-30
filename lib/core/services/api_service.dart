@@ -450,4 +450,20 @@ class ApiService {
       },
     );
   }
+
+  static Future<void> reportPaymentFailed({
+    required String planId,
+    String? reason,
+  }) async {
+    try {
+      await _request(
+        'POST',
+        '/api/subscription/payment-failed',
+        body: {
+          'planId': planId,
+          if (reason != null && reason.isNotEmpty) 'reason': reason,
+        },
+      );
+    } catch (_) {}
+  }
 }
