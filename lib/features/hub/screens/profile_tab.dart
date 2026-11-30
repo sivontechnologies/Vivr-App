@@ -183,6 +183,44 @@ class ProfileTab extends StatelessWidget {
                       const SizedBox(width: 6),
                       const Icon(Icons.verified_rounded,
                           color: AppColors.roseGold, size: 17),
+                      ListenableBuilder(
+                        listenable: SubscriptionService.instance,
+                        builder: (context, _) {
+                          final tier =
+                              SubscriptionService.instance.entitlements.rawTier;
+                          if (tier != 'vip' && tier != 'club') {
+                            return const SizedBox.shrink();
+                          }
+                          final isVip = tier == 'vip';
+                          return Container(
+                            margin: const EdgeInsets.only(left: 7),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              gradient: isVip
+                                  ? const LinearGradient(
+                                      colors: [
+                                        Color(0xFFF43F5E),
+                                        Color(0xFFF59E0B),
+                                      ],
+                                    )
+                                  : AppColors.primaryGradient,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              isVip ? 'VIP' : 'CLUB',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ],
                   ),
                   const SizedBox(height: 3),
