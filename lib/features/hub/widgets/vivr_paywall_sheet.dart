@@ -41,8 +41,25 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
   late String _selectedPlanId;
   bool _submitting = false;
   String? _errorMsg;
+  bool _showMatrix = false;
   late final Razorpay _razorpay;
   String? _pendingOrderId;
+
+  static const _clubPerks = [
+    (Icons.forum_rounded, 'Up to 8 Active Chats at a time'),
+    (Icons.graphic_eq_rounded, 'Unlimited 3-Min Blind Voice Calls'),
+    (Icons.visibility_rounded, 'Unblurred "Who Caught Your Vibe" list'),
+    (Icons.replay_rounded, 'Unlimited Rewinds + Club Badge'),
+    (Icons.videocam_rounded, 'HD Video Dates unlocked with matches'),
+  ];
+
+  static const _vipPerks = [
+    (Icons.workspace_premium_rounded, 'Top-of-Queue VIP Spotlight (3–5x visibility)'),
+    (Icons.forum_rounded, 'Up to 15 Active Chats at a time'),
+    (Icons.tune_rounded, 'Strict Mutual Interest Filter'),
+    (Icons.videocam_rounded, 'Direct / Priority HD Video Dates'),
+    (Icons.bolt_rounded, 'Priority Vibe Alerts + Instant Reconnect + VIP Badge'),
+  ];
 
   @override
   void initState() {
@@ -100,15 +117,10 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AppColors.obsidian,
-        content: Text(
-          verify['message']?.toString() ?? 'Payment verification failed.',
-          style: const TextStyle(color: AppColors.textPrimary),
-        ),
-      ),
-    );
+    setState(() {
+      _errorMsg =
+          verify['message']?.toString() ?? 'Payment verification failed.';
+    });
   }
 
   void _handlePaymentError(PaymentFailureResponse response) {
@@ -144,7 +156,25 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
           'name': 'Vivr',
           'description': _planPriceLabel(_selectedPlanId),
           'order_id': res['orderId'],
-          'theme': {'color': '#7C3AED'},
+          'retry': {'enabled': true, 'max_count': 3},
+          'config': {
+            'display': {
+              'blocks': {
+                'upi': {
+                  'name': 'Pay via UPI',
+                  'instruments': [
+                    {'method': 'upi'},
+                  ],
+                },
+              },
+              'sequence': ['block.upi'],
+              'preferences': {'show_default_blocks': true},
+            },
+          },
+          'theme': {
+            'color': '#7C3AED',
+            'backdrop_color': '#0B0B0F',
+          },
         });
         return;
       }
@@ -153,7 +183,8 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
         _submitting = false;
         _errorMsg = res['code'] == 'RAZORPAY_NOT_CONFIGURED'
             ? 'Razorpay keys not active on server yet.'
-            : (res['message']?.toString() ?? 'Could not start Razorpay checkout. Please check internet connection.');
+            : (res['message']?.toString() ??
+                'Could not start Razorpay checkout. Please check internet connection.');
       });
     } catch (e) {
       if (!mounted) return;
@@ -164,237 +195,338 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
     }
   }
 
+  bool get _isVipSelected => _selectedPlanId == 'vip_monthly';
+
   @override
   Widget build(BuildContext context) {
-    final ent = SubscriptionService.instance.entitlements;
     final bottomPad = MediaQuery.of(context).viewPadding.bottom;
+    final accent =
+        _isVipSelected ? const Color(0xFFF43F5E) : AppColors.electricViolet;
+    final perks = _isVipSelected ? _vipPerks : _clubPerks;
 
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.9,
+        maxHeight: MediaQuery.of(context).size.height * 0.92,
       ),
-      decoration: const BoxDecoration(
-        color: AppColors.obsidianCard,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: BoxDecoration(
+        color: AppColors.obsidian,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
         border: Border(
-          top: BorderSide(color: AppColors.glassBorder),
+          top: BorderSide(color: accent.withValues(alpha: 0.45), width: 1.2),
+        ),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            accent.withValues(alpha: 0.16),
+            AppColors.obsidianCard,
+            AppColors.obsidian,
+          ],
+          stops: const [0.0, 0.24, 1.0],
         ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Container(
-            width: 42,
+            width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: AppColors.glassBorder,
+              color: Colors.white24,
               borderRadius: BorderRadius.circular(4),
             ),
           ),
           Flexible(
             child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottomPad),
+              padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomPad),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Top Bar
                   Row(
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
+                          horizontal: 11,
+                          vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          gradient: AppColors.primaryGradient,
+                          gradient: _isVipSelected
+                              ? const LinearGradient(
+                                  colors: [
+                                    Color(0xFFF43F5E),
+                                    Color(0xFFF59E0B),
+                                  ],
+                                )
+                              : AppColors.primaryGradient,
                           borderRadius: BorderRadius.circular(20),
                         ),
-                        child: const Text(
-                          'VIVR MEMBERSHIP',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.1,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _isVipSelected
+                                  ? Icons.workspace_premium_rounded
+                                  : Icons.auto_awesome_rounded,
+                              color: Colors.white,
+                              size: 13,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              _isVipSelected ? 'VIVR VIP CLUB' : 'VIVR CLUB',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.0,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const Spacer(),
-                      IconButton(
-                        onPressed: () => Navigator.pop(context),
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          color: AppColors.textMuted,
+                      GestureDetector(
+                        onTap: () => Navigator.pop(context),
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.07),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.close_rounded,
+                            color: AppColors.textSecondary,
+                            size: 18,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Upgrade Your Vibe',
-                    style: TextStyle(
+                  const SizedBox(height: 14),
+
+                  // Editorial Title
+                  Text(
+                    _isVipSelected
+                        ? 'Stand Out at the Top'
+                        : 'Unlock Unfiltered Vibes',
+                    style: const TextStyle(
                       color: AppColors.textPrimary,
-                      fontSize: 24,
+                      fontSize: 25,
                       fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
                     ),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     widget.highlightReason ??
-                        'Selfie verification is always free. Unlock more active chats, unlimited blind calls, and strict VIP filters.',
+                        'Selfie verification is always free. Upgrade for more active chats, unlimited blind calls & VIP Spotlight.',
                     style: const TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: 13.5,
-                      height: 1.4,
+                      height: 1.45,
                     ),
                   ),
-                  if (ent.trialActive) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF22C55E).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: const Color(0xFF22C55E).withValues(alpha: 0.35),
+                  const SizedBox(height: 18),
+
+                  // 3 Sleek Plan Tiles Row + VIP Card
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _CompactPlanTile(
+                          title: 'Club',
+                          duration: '1 Month',
+                          price: '₹199',
+                          subLabel: '8 Chats',
+                          badge: 'POPULAR',
+                          selected: _selectedPlanId == 'club_monthly',
+                          accent: AppColors.electricViolet,
+                          onTap: () =>
+                              setState(() => _selectedPlanId = 'club_monthly'),
                         ),
                       ),
-                      child: const Row(
-                        children: [
-                          Icon(
-                            Icons.auto_awesome_rounded,
-                            color: Color(0xFF22C55E),
-                            size: 16,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _CompactPlanTile(
+                          title: 'Club 3M',
+                          duration: '3 Months',
+                          price: '₹449',
+                          subLabel: '₹150 / mo',
+                          badge: 'SAVE 25%',
+                          selected: _selectedPlanId == 'club_quarterly',
+                          accent: AppColors.electricViolet,
+                          onTap: () => setState(
+                            () => _selectedPlanId = 'club_quarterly',
                           ),
-                          SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Your 3-Day Free Trial is active — Club perks unlocked.',
-                              style: TextStyle(
-                                color: Color(0xFF22C55E),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  _VipSpotlightTile(
+                    selected: _selectedPlanId == 'vip_monthly',
+                    onTap: () =>
+                        setState(() => _selectedPlanId = 'vip_monthly'),
+                  ),
+                  const SizedBox(height: 18),
+
+                  // Dynamic Perks Card for Selected Plan
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.04),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: accent.withValues(alpha: 0.28),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _isVipSelected
+                              ? 'EVERYTHING IN VIP CLUB'
+                              : 'WHAT YOU UNLOCK WITH CLUB',
+                          style: TextStyle(
+                            color: accent,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.0,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        ...perks.map(
+                          (item) => Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 28,
+                                  height: 28,
+                                  decoration: BoxDecoration(
+                                    color: accent.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: Icon(
+                                    item.$1,
+                                    color: accent,
+                                    size: 15,
+                                  ),
+                                ),
+                                const SizedBox(width: 11),
+                                Expanded(
+                                  child: Text(
+                                    item.$2,
+                                    style: const TextStyle(
+                                      color: AppColors.textPrimary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Collapsible Full Comparison Matrix
+                  GestureDetector(
+                    onTap: () => setState(() => _showMatrix = !_showMatrix),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          _showMatrix
+                              ? 'Hide full plan comparison'
+                              : 'Compare Free vs Club vs VIP',
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          _showMatrix
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
+                          color: AppColors.textSecondary,
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_showMatrix) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.obsidianCard,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: AppColors.glassBorder),
+                      ),
+                      child: const Column(
+                        children: [
+                          _MatrixRow(
+                            feature: 'Selfie Verification',
+                            freeVal: 'Free',
+                            clubVal: 'Club Badge',
+                            vipVal: 'VIP Badge',
+                          ),
+                          _MatrixRow(
+                            feature: 'Active Pool',
+                            freeVal: 'Standard',
+                            clubVal: 'Priority',
+                            vipVal: 'Top Spotlight',
+                          ),
+                          _MatrixRow(
+                            feature: 'Active Chats',
+                            freeVal: 'Max 2',
+                            clubVal: 'Up to 8',
+                            vipVal: 'Up to 15',
+                          ),
+                          _MatrixRow(
+                            feature: 'Blind Voice Calls',
+                            freeVal: '2 / day',
+                            clubVal: 'Unlimited',
+                            vipVal: 'Unlimited+',
+                          ),
+                          _MatrixRow(
+                            feature: 'Who Caught Vibe',
+                            freeVal: 'Blurred',
+                            clubVal: 'Unblurred',
+                            vipVal: 'Priority',
+                          ),
+                          _MatrixRow(
+                            feature: 'Interest Filter',
+                            freeVal: 'Standard',
+                            clubVal: 'Basic',
+                            vipVal: 'Strict VIP',
+                          ),
+                          _MatrixRow(
+                            feature: 'Rewind Skip',
+                            freeVal: '1 / day',
+                            clubVal: 'Unlimited',
+                            vipVal: 'Unlimited',
+                          ),
+                          _MatrixRow(
+                            feature: 'HD Video Date',
+                            freeVal: 'Limited',
+                            clubVal: 'Matches',
+                            vipVal: 'Direct',
+                            isLast: true,
                           ),
                         ],
                       ),
                     ),
                   ],
-                  const SizedBox(height: 18),
 
-                  // 3 Plan Cards: Club ₹199, 3-Month ₹449, VIP ₹699
-                  _PlanCard(
-                    id: 'club_monthly',
-                    title: 'Vivr Club',
-                    price: '₹199',
-                    period: '/month',
-                    badge: 'POPULAR',
-                    subtitle:
-                        '8 active chats • Unlimited blind calls & rewinds • Unblurred Sparks • Club Badge',
-                    selected: _selectedPlanId == 'club_monthly',
-                    accent: AppColors.electricViolet,
-                    onTap: () => setState(() => _selectedPlanId = 'club_monthly'),
-                  ),
-                  const SizedBox(height: 10),
-                  _PlanCard(
-                    id: 'club_quarterly',
-                    title: 'Vivr Club · 3 Months',
-                    price: '₹449',
-                    period: '/3 months',
-                    badge: 'SAVE 25%',
-                    subtitle:
-                        'All Vivr Club perks for 90 days (just ₹150/month)',
-                    selected: _selectedPlanId == 'club_quarterly',
-                    accent: AppColors.electricViolet,
-                    onTap: () =>
-                        setState(() => _selectedPlanId = 'club_quarterly'),
-                  ),
-                  const SizedBox(height: 10),
-                  _PlanCard(
-                    id: 'vip_monthly',
-                    title: 'Vivr VIP Club',
-                    price: '₹699',
-                    period: '/month',
-                    badge: 'VIP SPOTLIGHT',
-                    subtitle:
-                        '15 active chats • Strict Interest Filter • Top-of-queue Spotlight • Direct HD Video Date • VIP Badge',
-                    selected: _selectedPlanId == 'vip_monthly',
-                    accent: const Color(0xFFF43F5E),
-                    onTap: () => setState(() => _selectedPlanId = 'vip_monthly'),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Feature Matrix Comparison
-                  const Text(
-                    'FEATURE COMPARISON',
-                    style: TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.1,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.obsidian,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: AppColors.glassBorder),
-                    ),
-                    child: const Column(
-                      children: [
-                        _MatrixRow(
-                          feature: 'Selfie Verification',
-                          freeVal: 'Free',
-                          clubVal: 'Club Badge',
-                          vipVal: 'VIP Badge',
-                        ),
-                        _MatrixRow(
-                          feature: 'Active Chats',
-                          freeVal: 'Max 2',
-                          clubVal: 'Up to 8',
-                          vipVal: 'Up to 15',
-                        ),
-                        _MatrixRow(
-                          feature: 'Blind Voice Calls',
-                          freeVal: '2 / day',
-                          clubVal: 'Unlimited',
-                          vipVal: 'Unlimited+',
-                        ),
-                        _MatrixRow(
-                          feature: 'Who Caught Vibe',
-                          freeVal: 'Blurred',
-                          clubVal: 'Unblurred',
-                          vipVal: 'Priority',
-                        ),
-                        _MatrixRow(
-                          feature: 'Interest Filter',
-                          freeVal: 'Standard',
-                          clubVal: 'Basic',
-                          vipVal: 'Strict VIP',
-                        ),
-                        _MatrixRow(
-                          feature: 'Rewind Skip',
-                          freeVal: '1 / day',
-                          clubVal: 'Unlimited',
-                          vipVal: 'Unlimited',
-                        ),
-                        _MatrixRow(
-                          feature: 'HD Video Date',
-                          freeVal: 'Limited',
-                          clubVal: 'Matches',
-                          vipVal: 'Direct',
-                          isLast: true,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   if (_errorMsg != null) ...[
                     Container(
                       width: double.infinity,
@@ -422,15 +554,15 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
                   ],
                   VelvetGradientButton(
                     label: _submitting
-                        ? 'Starting Checkout...'
+                        ? 'Opening Checkout...'
                         : 'Continue with ${_planPriceLabel(_selectedPlanId)}',
                     enabled: !_submitting,
                     onTap: _submitting ? () {} : _onContinue,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   const Center(
                     child: Text(
-                      'Cancel anytime • Digital subscription terms apply',
+                      'Secured by Razorpay • Cancel anytime',
                       style: TextStyle(
                         color: AppColors.textMuted,
                         fontSize: 11,
@@ -458,24 +590,22 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
   }
 }
 
-class _PlanCard extends StatelessWidget {
-  final String id;
+class _CompactPlanTile extends StatelessWidget {
   final String title;
+  final String duration;
   final String price;
-  final String period;
+  final String subLabel;
   final String badge;
-  final String subtitle;
   final bool selected;
   final Color accent;
   final VoidCallback onTap;
 
-  const _PlanCard({
-    required this.id,
+  const _CompactPlanTile({
     required this.title,
+    required this.duration,
     required this.price,
-    required this.period,
+    required this.subLabel,
     required this.badge,
-    required this.subtitle,
     required this.selected,
     required this.accent,
     required this.onTap,
@@ -493,78 +623,188 @@ class _PlanCard extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: selected
-              ? accent.withValues(alpha: 0.14)
-              : AppColors.obsidian,
-          borderRadius: BorderRadius.circular(18),
+              ? accent.withValues(alpha: 0.16)
+              : AppColors.obsidianCard,
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: selected ? accent : AppColors.glassBorder,
             width: selected ? 1.8 : 1,
           ),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: accent.withValues(alpha: 0.22),
+                    blurRadius: 16,
+                  ),
+                ]
+              : null,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                badge,
+                style: TextStyle(
+                  color: accent,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              duration,
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              price,
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '$title • $subLabel',
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 11.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VipSpotlightTile extends StatelessWidget {
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _VipSpotlightTile({
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const vipAccent = Color(0xFFF43F5E);
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: selected
+              ? LinearGradient(
+                  colors: [
+                    const Color(0xFFF43F5E).withValues(alpha: 0.22),
+                    const Color(0xFFF59E0B).withValues(alpha: 0.14),
+                  ],
+                )
+              : null,
+          color: selected ? null : AppColors.obsidianCard,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? vipAccent : AppColors.glassBorder,
+            width: selected ? 1.8 : 1,
+          ),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: vipAccent.withValues(alpha: 0.25),
+                    blurRadius: 18,
+                  ),
+                ]
+              : null,
         ),
         child: Row(
           children: [
-            Expanded(
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFFF43F5E), Color(0xFFF59E0B)],
+                ),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(
+                Icons.workspace_premium_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
                       Text(
-                        title,
-                        style: const TextStyle(
+                        'Vivr VIP Club',
+                        style: TextStyle(
                           color: AppColors.textPrimary,
                           fontSize: 15.5,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: accent.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          badge,
-                          style: TextStyle(
-                            color: accent,
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                          ),
+                      SizedBox(width: 7),
+                      Text(
+                        'SPOTLIGHT',
+                        style: TextStyle(
+                          color: Color(0xFFFBBF24),
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 5),
+                  SizedBox(height: 3),
                   Text(
-                    subtitle,
-                    style: const TextStyle(
+                    '15 Chats • Strict Interest Filter • Top Spotlight • Direct HD Date',
+                    style: TextStyle(
                       color: AppColors.textSecondary,
-                      fontSize: 12,
-                      height: 1.35,
+                      fontSize: 11.5,
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 12),
-            Column(
+            const SizedBox(width: 10),
+            const Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  price,
-                  style: const TextStyle(
+                  '₹699',
+                  style: TextStyle(
                     color: AppColors.textPrimary,
-                    fontSize: 18,
+                    fontSize: 20,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 Text(
-                  period,
-                  style: const TextStyle(
+                  '/month',
+                  style: TextStyle(
                     color: AppColors.textMuted,
                     fontSize: 10.5,
                   ),
