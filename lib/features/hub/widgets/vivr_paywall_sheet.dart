@@ -5,6 +5,7 @@ import 'package:vivr/core/services/api_service.dart';
 import 'package:vivr/core/services/subscription_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
+import 'package:vivr/features/hub/widgets/welcome_club_dialog.dart';
 
 class VivrPaywallSheet extends StatefulWidget {
   final String? highlightReason;
@@ -100,19 +101,14 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
       }
       await SubscriptionService.instance.refresh();
       if (!mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
+      final rootNav = Navigator.of(context, rootNavigator: true);
+      final tier = _selectedPlanId == 'vip_monthly' ? 'vip' : 'club';
+      final planLabel = _planPriceLabel(_selectedPlanId);
       Navigator.pop(context);
-      messenger.showSnackBar(
-        SnackBar(
-          backgroundColor: const Color(0xFF22C55E),
-          content: Text(
-            '${verify['message'] ?? 'Membership activated'}! All perks unlocked.',
-            style: const TextStyle(
-              color: Colors.black,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
+      await WelcomeClubCelebrationDialog.show(
+        rootNav.context,
+        tier: tier,
+        planName: planLabel,
       );
       return;
     }
