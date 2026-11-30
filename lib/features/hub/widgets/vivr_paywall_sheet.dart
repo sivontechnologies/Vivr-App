@@ -193,9 +193,25 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
 
   bool get _isVipSelected => _selectedPlanId == 'vip_monthly';
 
+  String _formatDate(DateTime dt) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final local = dt.toLocal();
+    return '${local.day} ${months[local.month - 1]} ${local.year}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final bottomPad = MediaQuery.of(context).viewPadding.bottom;
+    final ent = SubscriptionService.instance.entitlements;
+    final activePlanId = ent.planId;
+    final hasPaidPlan = ent.rawTier == 'club' || ent.rawTier == 'vip';
+    final expiresAt = ent.subscriptionExpiresAt;
+    final daysLeft = expiresAt != null
+        ? expiresAt.difference(DateTime.now()).inDays.clamp(0, 365)
+        : 0;
     final accent =
         _isVipSelected ? const Color(0xFFF43F5E) : AppColors.electricViolet;
     final perks = _isVipSelected ? _vipPerks : _clubPerks;
@@ -324,6 +340,65 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
                       height: 1.45,
                     ),
                   ),
+                  if (hasPaidPlan) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF22C55E).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: const Color(0xFF22C55E).withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF22C55E)
+                                  .withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.verified_rounded,
+                              color: Color(0xFF22C55E),
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${ent.displayPlanName} • Active',
+                                  style: const TextStyle(
+                                    color: Color(0xFF4ADE80),
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  expiresAt != null
+                                      ? '$daysLeft days left • Valid till ${_formatDate(expiresAt)}'
+                                      : 'Active membership on your profile',
+                                  style: const TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 18),
 
                   // 3 Sleek Plan Tiles Row + VIP Card
@@ -335,7 +410,10 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
                           duration: '1 Month',
                           price: '₹199',
                           subLabel: '8 Chats',
-                          badge: 'POPULAR',
+                          badge: activePlanId == 'club_monthly'
+                              ? 'ACTIVE'
+                              : 'POPULAR',
+                          isActivePlan: activePlanId == 'club_monthly',
                           selected: _selectedPlanId == 'club_monthly',
                           accent: AppColors.electricViolet,
                           onTap: () =>
@@ -349,7 +427,10 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
                           duration: '3 Months',
                           price: '₹449',
                           subLabel: '₹150 / mo',
-                          badge: 'SAVE 25%',
+                          badge: activePlanId == 'club_quarterly'
+                              ? 'ACTIVE'
+                              : 'SAVE 25%',
+                          isActivePlan: activePlanId == 'club_quarterly',
                           selected: _selectedPlanId == 'club_quarterly',
                           accent: AppColors.electricViolet,
                           onTap: () => setState(
@@ -362,6 +443,7 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
                   const SizedBox(height: 10),
                   _VipSpotlightTile(
                     selected: _selectedPlanId == 'vip_monthly',
+                    isActivePlan: activePlanId == 'vip_monthly',
                     onTap: () =>
                         setState(() => _selectedPlanId = 'vip_monthly'),
                   ),
@@ -551,7 +633,9 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
                   VelvetGradientButton(
                     label: _submitting
                         ? 'Opening Checkout...'
-                        : 'Continue with ${_planPriceLabel(_selectedPlanId)}',
+                        : (_selectedPlanId == activePlanId && hasPaidPlan)
+                            ? 'Extend ${_planPriceLabel(_selectedPlanId)}'
+                            : 'Continue with ${_planPriceLabel(_selectedPlanId)}',
                     enabled: !_submitting,
                     onTap: _submitting ? () {} : _onContinue,
                   ),
@@ -593,6 +677,7 @@ class _CompactPlanTile extends StatelessWidget {
   final String subLabel;
   final String badge;
   final bool selected;
+  final bool isActivePlan;
   final Color accent;
   final VoidCallback onTap;
 
@@ -603,12 +688,18 @@ class _CompactPlanTile extends StatelessWidget {
     required this.subLabel,
     required this.badge,
     required this.selected,
+    this.isActivePlan = false,
     required this.accent,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final borderColor = isActivePlan
+        ? const Color(0xFF22C55E)
+        : selected
+            ? accent
+            : AppColors.glassBorder;
     return GestureDetector(
       onTap: () {
         HapticFeedback.selectionClick();
@@ -618,18 +709,20 @@ class _CompactPlanTile extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: selected
-              ? accent.withValues(alpha: 0.16)
-              : AppColors.obsidianCard,
+          color: isActivePlan
+              ? const Color(0xFF22C55E).withValues(alpha: 0.12)
+              : selected
+                  ? accent.withValues(alpha: 0.16)
+                  : AppColors.obsidianCard,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected ? accent : AppColors.glassBorder,
-            width: selected ? 1.8 : 1,
+            color: borderColor,
+            width: (selected || isActivePlan) ? 1.8 : 1,
           ),
           boxShadow: selected
               ? [
                   BoxShadow(
-                    color: accent.withValues(alpha: 0.22),
+                    color: borderColor.withValues(alpha: 0.22),
                     blurRadius: 16,
                   ),
                 ]
@@ -641,13 +734,14 @@ class _CompactPlanTile extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
               decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.2),
+                color: (isActivePlan ? const Color(0xFF22C55E) : accent)
+                    .withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 badge,
                 style: TextStyle(
-                  color: accent,
+                  color: isActivePlan ? const Color(0xFF4ADE80) : accent,
                   fontSize: 9,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.6,
@@ -689,16 +783,20 @@ class _CompactPlanTile extends StatelessWidget {
 
 class _VipSpotlightTile extends StatelessWidget {
   final bool selected;
+  final bool isActivePlan;
   final VoidCallback onTap;
 
   const _VipSpotlightTile({
     required this.selected,
+    this.isActivePlan = false,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     const vipAccent = Color(0xFFF43F5E);
+    final borderColor =
+        isActivePlan ? const Color(0xFF22C55E) : (selected ? vipAccent : AppColors.glassBorder);
     return GestureDetector(
       onTap: () {
         HapticFeedback.selectionClick();
@@ -719,13 +817,13 @@ class _VipSpotlightTile extends StatelessWidget {
           color: selected ? null : AppColors.obsidianCard,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected ? vipAccent : AppColors.glassBorder,
-            width: selected ? 1.8 : 1,
+            color: borderColor,
+            width: (selected || isActivePlan) ? 1.8 : 1,
           ),
           boxShadow: selected
               ? [
                   BoxShadow(
-                    color: vipAccent.withValues(alpha: 0.25),
+                    color: borderColor.withValues(alpha: 0.25),
                     blurRadius: 18,
                   ),
                 ]
@@ -749,13 +847,13 @@ class _VipSpotlightTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Text(
+                      const Text(
                         'Vivr VIP Club',
                         style: TextStyle(
                           color: AppColors.textPrimary,
@@ -763,11 +861,13 @@ class _VipSpotlightTile extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      SizedBox(width: 7),
+                      const SizedBox(width: 7),
                       Text(
-                        'SPOTLIGHT',
+                        isActivePlan ? 'ACTIVE' : 'SPOTLIGHT',
                         style: TextStyle(
-                          color: Color(0xFFFBBF24),
+                          color: isActivePlan
+                              ? const Color(0xFF4ADE80)
+                              : const Color(0xFFFBBF24),
                           fontSize: 9.5,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.8,
@@ -775,8 +875,8 @@ class _VipSpotlightTile extends StatelessWidget {
                       ),
                     ],
                   ),
-                  SizedBox(height: 3),
-                  Text(
+                  const SizedBox(height: 3),
+                  const Text(
                     '15 Chats • Strict Interest Filter • Top Spotlight • Direct HD Date',
                     style: TextStyle(
                       color: AppColors.textSecondary,
