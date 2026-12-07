@@ -62,6 +62,8 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
   List<VerifiedProfile> _partners = [];
   bool _zegoJoined = false;
   bool _partnerConnected = false;
+  int _liveRoomCount = 1;
+  List<String> _liveRoomNames = [];
   StreamSubscription? _zegoUserSub;
 
   bool get _isVideoUnlocked => _secondsLeft <= 0 || _bothRevealed;
@@ -134,10 +136,18 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
       _zegoUserSub = ZegoUIKit().getUserListStream().listen((users) {
         if (!mounted) return;
         final hasRemote = users.length >= 2;
-        if (hasRemote && !_partnerConnected) {
-          setState(() => _partnerConnected = true);
-          _startCountdown();
-        }
+        final names = users
+            .map((u) => u.name.trim())
+            .where((n) => n.isNotEmpty)
+            .toList();
+        setState(() {
+          _liveRoomCount = users.isNotEmpty ? users.length : 1;
+          _liveRoomNames = names;
+          if (hasRemote && !_partnerConnected) {
+            _partnerConnected = true;
+            _startCountdown();
+          }
+        });
       });
     } catch (_) {
       // Graceful fallback if audio hardware/permissions unavailable
@@ -369,6 +379,56 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
                         ),
                       ),
                     ],
+                  ),
+
+                  const SizedBox(height: 10),
+                  // ── Live Inside-Room Participants Strip ──
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.glassFill,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: _partnerConnected
+                              ? AppColors.success.withValues(alpha: 0.45)
+                              : AppColors.glassBorder,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _partnerConnected
+                                  ? AppColors.success
+                                  : AppColors.electricViolet,
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          Flexible(
+                            child: Text(
+                              _partnerConnected
+                                  ? '$_liveRoomCount in room${_liveRoomNames.isNotEmpty ? ' • ${_liveRoomNames.join(', ')}' : ''}'
+                                  : '$_liveRoomCount in room • Waiting for partner to join',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
 
                   const Spacer(flex: 2),

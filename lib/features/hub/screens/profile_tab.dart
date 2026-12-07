@@ -11,6 +11,7 @@ import 'package:vivr/core/widgets/vivr_photo.dart';
 import 'package:vivr/features/auth/screens/auth_screen.dart';
 import 'package:vivr/features/hub/screens/edit_profile_page.dart';
 import 'package:vivr/features/hub/widgets/safety_settings_sheet.dart';
+import 'package:vivr/features/hub/widgets/vibe_share_card_sheet.dart';
 import 'package:vivr/features/hub/widgets/vivr_paywall_sheet.dart';
 import 'package:vivr/features/onboarding/screens/onboarding_screen.dart';
 
@@ -329,7 +330,27 @@ class ProfileTab extends StatelessWidget {
                 label: 'Share Card',
                 icon: Icons.ios_share_rounded,
                 height: 52,
-                onTap: () => _toast(context, 'Vibe Card ready for your Story.'),
+                onTap: () {
+                  final photos = draft.photos.whereType<String>().toList();
+                  final myProfile = VerifiedProfile(
+                    id: 'me',
+                    name: draft.firstName.isNotEmpty ? draft.firstName : 'You',
+                    age: draft.calculatedAge ?? 24,
+                    city: draft.city.isNotEmpty ? draft.city : 'India',
+                    vibePrompt: draft.vibePrompt.isNotEmpty
+                        ? draft.vibePrompt
+                        : 'Beyond the swipe • Verified on Vivr',
+                    sharedVibe: '100% Selfie Verified',
+                    photos: photos.isNotEmpty
+                        ? photos
+                        : [VivrMockData.sampleGalleryPhotos.first],
+                    voiceTag: '0:24',
+                  );
+                  VibeShareCardSheet.show(
+                    context,
+                    partner: myProfile,
+                  );
+                },
               ),
             ),
           ],
