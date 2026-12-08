@@ -461,6 +461,52 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
                     onTap: () =>
                         setState(() => _selectedPlanId = 'vip_monthly'),
                   ),
+                  const SizedBox(height: 10),
+                  GestureDetector(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _selectedPlanId = 'test_1inr');
+                    },
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _selectedPlanId == 'test_1inr'
+                            ? const Color(0xFF22C55E).withValues(alpha: 0.14)
+                            : AppColors.obsidianCard,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: _selectedPlanId == 'test_1inr'
+                              ? const Color(0xFF22C55E)
+                              : AppColors.glassBorder,
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Temporary Live Payment Test (1 Day Club)',
+                            style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            '₹1',
+                            style: TextStyle(
+                              color: Color(0xFF4ADE80),
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 18),
 
                   // Dynamic Perks Card for Selected Plan
@@ -676,6 +722,8 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
 
   String _planPriceLabel(String id) {
     switch (id) {
+      case 'test_1inr':
+        return 'Live Test ₹1';
       case 'club_quarterly':
         return 'Vivr Club ₹449';
       case 'vip_monthly':
