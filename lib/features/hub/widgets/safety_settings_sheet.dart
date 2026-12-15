@@ -36,6 +36,7 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
   bool _blindVibeRoomsEnabled = true;
   bool _hideExactDistance = true;
   bool _readReceiptsAndInvites = true;
+  final bool _reverifying = false;
 
   void _toast(String msg) {
     ScaffoldMessenger.of(context)
