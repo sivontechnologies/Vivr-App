@@ -97,10 +97,12 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
       await SessionService.setLoggedIn(true);
       if (!mounted) return;
       final user = res['user'] as Map<String, dynamic>?;
-      final alreadyVerified = user?['selfie_verified'] == true;
+      final isNewUser = res['isNewUser'] == true ||
+          user == null ||
+          (user['name'] ?? '').toString() == 'New Member';
       Navigator.of(context).pushAndRemoveUntil(
         VivrCurves.route(
-          alreadyVerified ? const VivrMainShell() : const OnboardingScreen(),
+          isNewUser ? const OnboardingScreen() : const VivrMainShell(),
         ),
         (route) => false,
       );

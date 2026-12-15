@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/services/zego_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
@@ -39,6 +40,10 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
 
   Future<void> _initZego() async {
     try {
+      final permissions = widget.audioOnly
+          ? [Permission.microphone]
+          : [Permission.camera, Permission.microphone];
+      await permissions.request();
       final cfg = await ZegoService.loadConfig();
       if (!mounted) return;
       setState(() => _config = cfg);
@@ -119,18 +124,117 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
 
     final prebuiltConfig = widget.audioOnly
         ? (ZegoUIKitPrebuiltCallConfig.oneOnOneVoiceCall()
-          ..turnOnCameraWhenJoining = false)
+          ..turnOnCameraWhenJoining = false
+          ..turnOnMicrophoneWhenJoining = true
+          ..duration.isVisible = true
+          ..bottomMenuBar.backgroundColor = const Color(0xE612101A)
+          ..bottomMenuBar.hideAutomatically = false
+          ..bottomMenuBar.buttons = [
+            ZegoCallMenuBarButtonName.toggleMicrophoneButton,
+            ZegoCallMenuBarButtonName.hangUpButton,
+            ZegoCallMenuBarButtonName.switchAudioOutputButton,
+          ])
         : (ZegoUIKitPrebuiltCallConfig.oneOnOneVideoCall()
           ..turnOnCameraWhenJoining = true
-          ..turnOnMicrophoneWhenJoining = true);
+          ..turnOnMicrophoneWhenJoining = true
+          ..useSpeakerWhenJoining = true
+          ..duration.isVisible = true
+          ..audioVideoView.useVideoViewAspectFill = true
+          ..topMenuBar.isVisible = true
+          ..topMenuBar.backgroundColor = const Color(0x9912101A)
+          ..topMenuBar.hideAutomatically = false
+          ..topMenuBar.buttons = [
+            ZegoCallMenuBarButtonName.switchCameraButton,
+            ZegoCallMenuBarButtonName.switchAudioOutputButton,
+          ]
+          ..bottomMenuBar.isVisible = true
+          ..bottomMenuBar.backgroundColor = const Color(0xE612101A)
+          ..bottomMenuBar.hideAutomatically = false
+          ..bottomMenuBar.hideByClick = false
+          ..bottomMenuBar.buttons = [
+            ZegoCallMenuBarButtonName.toggleMicrophoneButton,
+            ZegoCallMenuBarButtonName.toggleCameraButton,
+            ZegoCallMenuBarButtonName.hangUpButton,
+            ZegoCallMenuBarButtonName.switchCameraButton,
+            ZegoCallMenuBarButtonName.switchAudioOutputButton,
+          ]);
 
-    return ZegoUIKitPrebuiltCall(
-      appID: cfg.appId,
-      appSign: cfg.appSign,
-      userID: cfg.userId,
-      userName: cfg.userName,
-      callID: callId,
-      config: prebuiltConfig,
+    return Scaffold(
+      backgroundColor: AppColors.obsidian,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          ZegoUIKitPrebuiltCall(
+            appID: cfg.appId,
+            appSign: cfg.appSign,
+            userID: cfg.userId,
+            userName: cfg.userName,
+            callID: callId,
+            config: prebuiltConfig,
+          ),
+          // Vivr Premium Top Partner Pill
+          Positioned(
+            top: 0,
+            left: 16,
+            child: SafeArea(
+              child: IgnorePointer(
+                child: Container(
+                  margin: const EdgeInsets.only(top: 10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: const Color(0xCC12101A),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(
+                      color: AppColors.roseGold.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ClipOval(
+                        child: VivrPhoto(
+                          widget.profile.photos.first,
+                          width: 24,
+                          height: 24,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        widget.profile.name,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          gradient: AppColors.primaryGradientHorizontal,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          widget.audioOnly ? 'BLIND' : 'HD',
+                          style: const TextStyle(
+                            color: AppColors.obsidian,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

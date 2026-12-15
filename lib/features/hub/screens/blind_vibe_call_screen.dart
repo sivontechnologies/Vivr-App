@@ -1,10 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:zego_uikit/zego_uikit.dart';
-import 'package:zego_uikit_prebuilt_call/zego_uikit_prebuilt_call.dart';
 import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
 import 'package:vivr/core/services/api_service.dart';
@@ -56,6 +57,7 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
 
   bool _micMuted = false;
   bool _myReveal = false;
+  bool _remoteReveal = false;
   bool _bothRevealed = false;
   bool _addedToChat = false;
   int _partnerIndex = 0;
@@ -64,7 +66,12 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
   bool _partnerConnected = false;
   int _liveRoomCount = 1;
   List<String> _liveRoomNames = [];
+  String? _myZegoUserId;
+  String? _remoteZegoUserId;
+  String? _remoteZegoUserName;
   StreamSubscription? _zegoUserSub;
+  StreamSubscription? _zegoCmdSub;
+  Timer? _roomSyncTimer;
 
   bool get _isVideoUnlocked => _secondsLeft <= 0 || _bothRevealed;
 
@@ -121,42 +128,118 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
 
   Future<void> _connectBlindAudio() async {
     try {
+      final micStatus = await Permission.microphone.request();
+      if (!micStatus.isGranted && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: AppColors.obsidianCard,
+            content: Text(
+              'Microphone permission is needed to talk in Blind Room.',
+              style: TextStyle(color: AppColors.textPrimary),
+            ),
+          ),
+        );
+      }
+
       final cfg = await ZegoService.loadConfig();
+      _myZegoUserId = cfg.userId;
+
       await ZegoUIKit().init(appID: cfg.appId, appSign: cfg.appSign);
       ZegoUIKit().login(cfg.userId, cfg.userName);
+
+      // Attach listeners BEFORE joining so initial peer list is never missed
+      await _zegoUserSub?.cancel();
+      _zegoUserSub = ZegoUIKit().getUserListStream().listen(_syncRoomUsers);
+
+      await _zegoCmdSub?.cancel();
+      _zegoCmdSub =
+          ZegoUIKit().getInRoomCommandReceivedStream().listen(_onRoomCommand);
+
       final callId =
-          ZegoService.blindRoomCallId(widget.room?.id ?? _currentPartner.id);
+          ZegoService.blindRoomCallId(widget.room?.id ?? 'lounge');
       await ZegoUIKit().joinRoom(callId);
       ZegoUIKit().turnCameraOn(false);
-      ZegoUIKit().turnMicrophoneOn(!_micMuted);
+      ZegoUIKit().turnMicrophoneOn(!_micMuted && micStatus.isGranted);
       ZegoUIKit().setAudioOutputToSpeaker(true);
       _zegoJoined = true;
 
-      _zegoUserSub?.cancel();
-      _zegoUserSub = ZegoUIKit().getUserListStream().listen((users) {
-        if (!mounted) return;
-        final hasRemote = users.length >= 2;
-        final names = users
-            .map((u) => u.name.trim())
-            .where((n) => n.isNotEmpty)
-            .toList();
-        setState(() {
-          _liveRoomCount = users.isNotEmpty ? users.length : 1;
-          _liveRoomNames = names;
-          if (hasRemote && !_partnerConnected) {
-            _partnerConnected = true;
-            _startCountdown();
-          }
-        });
+      // Immediate sync + periodic fallback in case a stream event was missed
+      _syncRoomUsers(ZegoUIKit().getAllUsers());
+      _roomSyncTimer?.cancel();
+      _roomSyncTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+        if (mounted && _zegoJoined) {
+          _syncRoomUsers(ZegoUIKit().getAllUsers());
+        }
       });
-    } catch (_) {
-      // Graceful fallback if audio hardware/permissions unavailable
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppColors.obsidianCard,
+            content: Text(
+              'Audio room connection issue: $e',
+              style: const TextStyle(color: AppColors.textPrimary),
+            ),
+          ),
+        );
+      }
     }
   }
 
+  void _syncRoomUsers(List<ZegoUIKitUser> users) {
+    if (!mounted) return;
+    final myId = _myZegoUserId;
+    final remoteUsers = users
+        .where((u) => myId == null || u.id != myId)
+        .toList();
+    final hasRemote = remoteUsers.isNotEmpty;
+    final names = users
+        .map((u) => u.name.trim())
+        .where((n) => n.isNotEmpty)
+        .toList();
+
+    setState(() {
+      _liveRoomCount = users.isNotEmpty ? users.length : 1;
+      _liveRoomNames = names;
+      _remoteZegoUserId = hasRemote ? remoteUsers.first.id : null;
+      _remoteZegoUserName = hasRemote ? remoteUsers.first.name.trim() : null;
+      if (hasRemote && !_partnerConnected) {
+        _partnerConnected = true;
+        HapticFeedback.mediumImpact();
+        _startCountdown();
+      } else if (!hasRemote && _partnerConnected) {
+        _partnerConnected = false;
+        _remoteReveal = false;
+        _myReveal = false;
+        _bothRevealed = false;
+        _timer?.cancel();
+        _timer = null;
+      }
+    });
+  }
+
+  void _onRoomCommand(ZegoInRoomCommandReceivedData event) {
+    if (!mounted) return;
+    try {
+      final decoded = jsonDecode(event.command);
+      if (decoded is Map<String, dynamic> &&
+          decoded['type'] == 'reveal' &&
+          decoded['from'] != _myZegoUserId) {
+        setState(() => _remoteReveal = true);
+        if (_myReveal && !_bothRevealed) {
+          _completeMutualReveal();
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<void> _leaveBlindAudio() async {
+    _roomSyncTimer?.cancel();
+    _roomSyncTimer = null;
     await _zegoUserSub?.cancel();
     _zegoUserSub = null;
+    await _zegoCmdSub?.cancel();
+    _zegoCmdSub = null;
     if (!_zegoJoined) return;
     _zegoJoined = false;
     try {
@@ -183,6 +266,26 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
   }
 
   VerifiedProfile get _currentPartner {
+    if (_remoteZegoUserId != null) {
+      for (final p in _partners) {
+        if (ZegoService.cleanId(p.id) == _remoteZegoUserId) {
+          return p;
+        }
+      }
+      final fallback = VivrMockData.discoveryFeed.first;
+      return VerifiedProfile(
+        id: _remoteZegoUserId!,
+        name: (_remoteZegoUserName != null && _remoteZegoUserName!.isNotEmpty)
+            ? _remoteZegoUserName!
+            : 'Vivr Member',
+        age: fallback.age,
+        city: fallback.city,
+        vibePrompt: _currentPrompt,
+        sharedVibe: 'Blind Vibe Room',
+        photos: fallback.photos,
+        voiceTag: fallback.voiceTag,
+      );
+    }
     final list = _partners.isNotEmpty ? _partners : VivrMockData.discoveryFeed;
     return list[_partnerIndex % list.length];
   }
@@ -200,25 +303,36 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
 
   void _handleReveal() {
     if (!_isVideoUnlocked || _myReveal || _bothRevealed) return;
+    if (!_partnerConnected || _remoteZegoUserId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: AppColors.obsidianCard,
+          content: Text(
+            'Waiting for your partner to join the room first.',
+            style: TextStyle(color: AppColors.textPrimary),
+          ),
+        ),
+      );
+      return;
+    }
     HapticFeedback.mediumImpact();
     setState(() => _myReveal = true);
 
-    // Simulated mutual reveal from the other partner after a calm pause
-    Future.delayed(const Duration(milliseconds: 1400), () {
-      if (!mounted) return;
-      HapticFeedback.heavyImpact();
-      setState(() => _bothRevealed = true);
+    ZegoUIKit().sendInRoomCommand(
+      jsonEncode({'type': 'reveal', 'from': _myZegoUserId}),
+      [],
+    );
 
-      // Automatically launch HD Video Call!
-      final partner = _currentPartner;
-      Navigator.of(context).push(
-        VivrCurves.route(VideoCallScreen(
-          profile: partner,
-          onMutualChatAdded: widget.onMutualChatAdded,
-          onOpenChats: widget.onOpenChats,
-        )),
-      );
-    });
+    if (_remoteReveal) {
+      _completeMutualReveal();
+    }
+  }
+
+  Future<void> _completeMutualReveal() async {
+    if (!mounted || _bothRevealed) return;
+    HapticFeedback.heavyImpact();
+    setState(() => _bothRevealed = true);
+    await _startVideoCall();
   }
 
   void _nextSpark() {
@@ -230,8 +344,11 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
       _secondsLeft = 120;
       _partnerConnected = false;
       _myReveal = false;
+      _remoteReveal = false;
       _bothRevealed = false;
       _addedToChat = false;
+      _remoteZegoUserId = null;
+      _remoteZegoUserName = null;
     });
     _leaveBlindAudio().then((_) => _connectBlindAudio());
   }
@@ -243,15 +360,26 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
     widget.onOpenChats?.call();
   }
 
-  void _startVideoCall() {
+  Future<void> _startVideoCall() async {
     final partner = _currentPartner;
-    Navigator.of(context).push(
+    final sharedCallId = ZegoService.blindVideoCallId(
+      widget.room?.id ?? 'lounge',
+      _myZegoUserId ?? '',
+      _remoteZegoUserId,
+    );
+    await _leaveBlindAudio();
+    if (!mounted) return;
+    await Navigator.of(context).push(
       VivrCurves.route(VideoCallScreen(
         profile: partner,
+        customCallId: sharedCallId,
         onMutualChatAdded: widget.onMutualChatAdded,
         onOpenChats: widget.onOpenChats,
       )),
     );
+    if (mounted) {
+      _connectBlindAudio();
+    }
   }
 
   @override

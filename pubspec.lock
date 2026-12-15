@@ -1161,7 +1161,7 @@ packages:
     source: hosted
     version: "2.3.0"
   permission_handler:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: permission_handler
       sha256: fe54465bcc62a4564c6e4db337bbaded6c0c0fa6e10487414436d163114784f6
@@ -1894,7 +1894,7 @@ packages:
     source: hosted
     version: "2.14.3"
   zego_uikit:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: zego_uikit
       sha256: "5b17bfb6c117e3348133109a6f4938cb32fd0e6af22393f0fd756495cd8d9c77"
