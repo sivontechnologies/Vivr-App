@@ -11,7 +11,6 @@ import 'package:vivr/core/widgets/vivr_photo.dart';
 import 'package:vivr/features/auth/screens/auth_screen.dart';
 import 'package:vivr/features/hub/screens/edit_profile_page.dart';
 import 'package:vivr/features/hub/screens/legal_info_pages.dart';
-import 'package:vivr/features/onboarding/screens/onboarding_screen.dart';
 
 /// Screen 9: Safety, Privacy & Account Controls (SafetySettingsSheet).
 class SafetySettingsSheet extends StatefulWidget {
@@ -37,9 +36,6 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
   bool _blindVibeRoomsEnabled = true;
   bool _hideExactDistance = true;
   bool _readReceiptsAndInvites = true;
-
-  // Mock re-verifying state
-  bool _reverifying = false;
 
   void _toast(String msg) {
     ScaffoldMessenger.of(context)

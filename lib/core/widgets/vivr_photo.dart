@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 
 /// Universal photo renderer for Vivr:

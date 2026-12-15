@@ -431,42 +431,51 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
                       ),
 
                       // Minimal central status pill (tap to fast-forward for demo testing)
-                      VelvetPress(
-                        onTap: _fastForwardForDemo,
-                        child: GradientBorderContainer(
-                          borderRadius: 22,
-                          strokeWidth: 1,
-                          fillColor: AppColors.obsidianCard,
-                          gradient: LinearGradient(colors: [
-                            AppColors.roseGold.withValues(alpha: 0.55),
-                            AppColors.electricViolet.withValues(alpha: 0.55),
-                          ]),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 7),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: _isVideoUnlocked
-                                      ? AppColors.success
-                                      : AppColors.roseGold,
-                                ),
+                      Flexible(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: VelvetPress(
+                            onTap: _fastForwardForDemo,
+                            child: GradientBorderContainer(
+                              borderRadius: 22,
+                              strokeWidth: 1,
+                              fillColor: AppColors.obsidianCard,
+                              gradient: LinearGradient(colors: [
+                                AppColors.roseGold.withValues(alpha: 0.55),
+                                AppColors.electricViolet.withValues(alpha: 0.55),
+                              ]),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 7),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: _isVideoUnlocked
+                                          ? AppColors.success
+                                          : AppColors.roseGold,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      '$roomTitle • $_clock',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: AppColors.textPrimary,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: [FontFeature.tabularFigures()],
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 8),
-                              Text(
-                                '$roomTitle • $_clock',
-                                style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
@@ -559,39 +568,43 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
                     ),
                   ),
 
-                  const Spacer(flex: 2),
-
                   // ── Centerpiece (No Clear Photo Yet vs Revealed Match Card) ──
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 460),
-                    switchInCurve: VivrCurves.velvet,
-                    switchOutCurve: Curves.easeOut,
-                    child: _bothRevealed
-                        ? _RevealedMatchCard(
-                            key: ValueKey('revealed-${partner.id}'),
-                            partner: partner,
-                            addedToChat: _addedToChat,
-                            onStartVideo: _startVideoCall,
-                            onAddChat: () {
-                              HapticFeedback.heavyImpact();
-                              setState(() => _addedToChat = true);
-                              widget.onMutualChatAdded?.call(partner);
-                            },
-                            onGoToChat: _addAndGoToChat,
-                          )
-                        : _AuraCoreView(
-                            key: ValueKey('blind-aura-${partner.id}'),
-                            breathAnimation: _breathCtrl,
-                            partnerPhoto: partner.photos.first,
-                            micMuted: _micMuted,
-                            myReveal: _myReveal,
-                            isVideoUnlocked: _isVideoUnlocked,
-                            clock: _clock,
-                            prompt: prompt,
-                          ),
+                  Expanded(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 460),
+                          switchInCurve: VivrCurves.velvet,
+                          switchOutCurve: Curves.easeOut,
+                          child: _bothRevealed
+                              ? _RevealedMatchCard(
+                                  key: ValueKey('revealed-${partner.id}'),
+                                  partner: partner,
+                                  addedToChat: _addedToChat,
+                                  onStartVideo: _startVideoCall,
+                                  onAddChat: () {
+                                    HapticFeedback.heavyImpact();
+                                    setState(() => _addedToChat = true);
+                                    widget.onMutualChatAdded?.call(partner);
+                                  },
+                                  onGoToChat: _addAndGoToChat,
+                                )
+                              : _AuraCoreView(
+                                  key: ValueKey('blind-aura-${partner.id}'),
+                                  breathAnimation: _breathCtrl,
+                                  partnerPhoto: partner.photos.first,
+                                  micMuted: _micMuted,
+                                  myReveal: _myReveal,
+                                  isVideoUnlocked: _isVideoUnlocked,
+                                  clock: _clock,
+                                  prompt: prompt,
+                                ),
+                        ),
+                      ),
+                    ),
                   ),
-
-                  const Spacer(flex: 3),
 
                   // ── Bottom Controls (Clean & Intentional) ──
                   Row(

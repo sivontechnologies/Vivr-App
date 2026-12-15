@@ -13,7 +13,6 @@ import 'package:vivr/features/hub/screens/edit_profile_page.dart';
 import 'package:vivr/features/hub/widgets/safety_settings_sheet.dart';
 import 'package:vivr/features/hub/widgets/vibe_share_card_sheet.dart';
 import 'package:vivr/features/hub/widgets/vivr_paywall_sheet.dart';
-import 'package:vivr/features/onboarding/screens/onboarding_screen.dart';
 
 /// Screen 6: Profile & Identity (only the user's own identity).
 class ProfileTab extends StatelessWidget {

@@ -346,9 +346,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
       builder: (context, _) {
         final p = widget.thread.profile;
         final msgs = widget.thread.messages;
-        final invite = widget.store.coffeeInviteOf(widget.thread);
-        final pending = invite != null && !invite.accepted;
-        final done = invite != null && invite.accepted;
 
         return Scaffold(
           backgroundColor: AppColors.obsidian,
