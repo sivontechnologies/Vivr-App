@@ -183,9 +183,9 @@ class _VerifiedPresenceCardState extends State<VerifiedPresenceCard>
       },
       child: Column(
         children: [
-          // ── Editorial Portrait Card (4:5 aspect ratio, borderRadius 28) ──
+          // ── Editorial Portrait Card (compact 1:1 aspect ratio, borderRadius 28) ──
           AspectRatio(
-            aspectRatio: 4 / 5,
+            aspectRatio: 1.0,
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final passStrength = (-_dragX / 110).clamp(0.0, 1.0);

@@ -612,7 +612,7 @@ class _ExploreTabState extends State<ExploreTab>
                           child: Opacity(
                             opacity: 0.45,
                             child: AspectRatio(
-                              aspectRatio: 4 / 5,
+                              aspectRatio: 1.0,
                               child: Container(
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(28),
@@ -624,7 +624,9 @@ class _ExploreTabState extends State<ExploreTab>
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(27),
                                   child: VivrPhoto(
-                                    nextProfile.photos.first,
+                                    nextProfile.photos.isNotEmpty
+                                        ? nextProfile.photos.first
+                                        : null,
                                     fit: BoxFit.cover,
                                   ),
                                 ),
