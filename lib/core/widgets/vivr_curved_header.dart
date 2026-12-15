@@ -72,9 +72,9 @@ class _VivrCurvedHeaderPageState extends State<VivrCurvedHeaderPage> {
           begin: Alignment(-1.0 + (t * 0.45), -1.0),
           end: Alignment(1.0 - (t * 0.25), 1.0),
           colors: [
-            Color.lerp(const Color(0xFF461D42), const Color(0xFF56214E), t)!,
-            Color.lerp(const Color(0xFF2B153D), const Color(0xFF33184A), t)!,
-            const Color(0xFF181128),
+            Color.lerp(const Color(0xFF5D2658), const Color(0xFF6D2B67), t)!,
+            Color.lerp(const Color(0xFF3A1D52), const Color(0xFF452261), t)!,
+            const Color(0xFF1E1A2E),
           ],
         ),
       ),

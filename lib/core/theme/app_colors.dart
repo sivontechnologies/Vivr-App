@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 class AppColors {
-  // Brand
-  static const Color obsidian = Color(0xFF0B0B0F);
-  static const Color obsidianLight = Color(0xFF0F0F15);
-  static const Color obsidianCard = Color(0xFF14141A);
+  // Brand (Warm Velvet Plum-Indigo — luminous, not pitch-black)
+  static const Color obsidian = Color(0xFF161322);
+  static const Color obsidianLight = Color(0xFF1E1A2E);
+  static const Color obsidianCard = Color(0xFF241F36);
 
   // Gradient
   static const Color roseGold = Color(0xFFFF968A);
@@ -13,16 +13,16 @@ class AppColors {
   static const Color accentMid = Color(0xFFDC7FC2);
 
   // Text
-  static const Color textPrimary = Color(0xFFF8F8FF);
-  static const Color textSecondary = Color(0xFF9CA3AF);
-  static const Color textMuted = Color(0xFF6B7280);
+  static const Color textPrimary = Color(0xFFFFFFFF);
+  static const Color textSecondary = Color(0xFFC4BFE0);
+  static const Color textMuted = Color(0xFF938CB5);
 
   // Glass
-  static const Color glassBorder = Color(0x14FFFFFF);     // rgba(255,255,255,0.08)
-  static const Color glassFill = Color(0x0AFFFFFF);       // rgba(255,255,255,0.04)
-  static const Color glassSpotlight = Color(0x09FFFFFF);  // rgba(255,255,255,0.035)
-  static const Color glassHover = Color(0x26FFFFFF);      // rgba(255,255,255,0.15)
-  static const Color tabBarBg = Color(0xD9111117);        // #111117 @ 85% opacity
+  static const Color glassBorder = Color(0x29FFFFFF);     // rgba(255,255,255,0.16)
+  static const Color glassFill = Color(0x14FFFFFF);       // rgba(255,255,255,0.08)
+  static const Color glassSpotlight = Color(0x12FFFFFF);  // rgba(255,255,255,0.07)
+  static const Color glassHover = Color(0x33FFFFFF);      // rgba(255,255,255,0.20)
+  static const Color tabBarBg = Color(0xE61B172A);        // #1B172A @ 90% opacity
 
   // Status
   static const Color success = Color(0xFF4ADE80);
@@ -41,10 +41,10 @@ class AppColors {
   );
 
   static const RadialGradient auraRose = RadialGradient(
-    colors: [Color(0x2EFF968A), Colors.transparent],
+    colors: [Color(0x3DFF968A), Colors.transparent],
   );
 
   static const RadialGradient auraViolet = RadialGradient(
-    colors: [Color(0x2EC679E3), Colors.transparent],
+    colors: [Color(0x3DC679E3), Colors.transparent],
   );
 }
