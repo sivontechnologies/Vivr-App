@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:vivr/core/models/vivr_profile.dart';
@@ -70,6 +71,22 @@ class _ExploreTabState extends State<ExploreTab>
       _liveBlindCount = count;
       if (rooms != null && rooms.isNotEmpty) _firstRoom = rooms.first;
     });
+    _precacheUpcomingPhotos();
+  }
+
+  void _precacheUpcomingPhotos() {
+    if (!mounted) return;
+    final end = (_feedIndex + 3).clamp(0, _feed.length);
+    for (int i = _feedIndex; i < end; i++) {
+      for (final url in _feed[i].photos) {
+        if (url.startsWith('http://') || url.startsWith('https://')) {
+          precacheImage(
+            CachedNetworkImageProvider(url, maxWidth: 1080),
+            context,
+          );
+        }
+      }
+    }
   }
 
   @override
@@ -96,6 +113,7 @@ class _ExploreTabState extends State<ExploreTab>
       setState(() {
         _feedIndex++;
       });
+      _precacheUpcomingPhotos();
       final mutual = await ApiService.sendVibe(
         target.id,
         sentVibe ? 'vibe' : 'skip',

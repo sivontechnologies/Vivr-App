@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 
@@ -37,30 +38,34 @@ class VivrPhoto extends StatelessWidget {
     }
 
     if (src.startsWith('http://') || src.startsWith('https://')) {
-      return Image.network(
-        src,
+      final decodeWidth = (width != null && width!.isFinite)
+          ? (width! * 2.5).round().clamp(160, 1080)
+          : 900;
+      return CachedNetworkImage(
+        imageUrl: src,
         fit: fit,
         alignment: alignment,
         width: width,
         height: height,
-        loadingBuilder: (context, child, progress) {
-          if (progress == null) return child;
-          return Container(
-            width: width,
-            height: height,
-            color: AppColors.obsidianCard,
-            alignment: Alignment.center,
-            child: const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: AppColors.roseGold,
-              ),
+        memCacheWidth: decodeWidth,
+        maxWidthDiskCache: 1080,
+        fadeInDuration: const Duration(milliseconds: 140),
+        fadeOutDuration: const Duration(milliseconds: 80),
+        placeholder: (context, _) => Container(
+          width: width,
+          height: height,
+          color: AppColors.obsidianCard,
+          alignment: Alignment.center,
+          child: const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppColors.roseGold,
             ),
-          );
-        },
-        errorBuilder: (_, __, ___) => Image.asset(
+          ),
+        ),
+        errorWidget: (_, __, ___) => Image.asset(
           fallbackAsset,
           fit: fit,
           alignment: alignment,
