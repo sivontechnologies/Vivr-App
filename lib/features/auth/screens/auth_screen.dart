@@ -337,61 +337,68 @@ class _TopSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SlideTransition(
-            position: logoSlide,
-            child: FadeTransition(
-              opacity: logoOpacity,
-              child: Center(
-                child: Image.asset(
-                  AppConstants.faviconPath,
-                  width: 90,
-                  height: 90,
-                  fit: BoxFit.contain,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: SizedBox(
+          width: MediaQuery.of(context).size.width - 64,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SlideTransition(
+                position: logoSlide,
+                child: FadeTransition(
+                  opacity: logoOpacity,
+                  child: Center(
+                    child: Image.asset(
+                      AppConstants.faviconPath,
+                      width: 90,
+                      height: 90,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 36),
-          SlideTransition(
-            position: headlineSlide,
-            child: FadeTransition(
-              opacity: headlineOpacity,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ShaderMask(
-                    shaderCallback: (bounds) => AppColors.primaryGradient.createShader(bounds),
-                    child: const Text(
-                      'Beyond the swipe.',
-                      style: TextStyle(
-                        fontSize: 36,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -1.5,
-                        color: Colors.white,
-                        height: 1.1,
+              const SizedBox(height: 36),
+              SlideTransition(
+                position: headlineSlide,
+                child: FadeTransition(
+                  opacity: headlineOpacity,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ShaderMask(
+                        shaderCallback: (bounds) => AppColors.primaryGradient.createShader(bounds),
+                        child: const Text(
+                          'Beyond the swipe.',
+                          style: TextStyle(
+                            fontSize: 36,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -1.5,
+                            color: Colors.white,
+                            height: 1.1,
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Live the vibe. 100% selfie-verified\nconnections.',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w400,
+                          color: AppColors.textSecondary,
+                          height: 1.6,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Live the vibe. 100% selfie-verified\nconnections.',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w400,
-                      color: AppColors.textSecondary,
-                      height: 1.6,
-                      letterSpacing: -0.2,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -430,11 +437,17 @@ class _AuthDock extends StatelessWidget {
             topLeft: Radius.circular(32),
             topRight: Radius.circular(32),
           ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: IntrinsicHeight(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                 Center(
                   child: Container(
                     width: 40,
@@ -512,7 +525,11 @@ class _AuthDock extends StatelessWidget {
                     ),
                   ),
                 ),
-              ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
