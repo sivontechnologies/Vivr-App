@@ -127,7 +127,8 @@ class ChatsTab extends StatelessWidget {
                       separatorBuilder: (_, __) => const SizedBox(width: 16),
                       itemBuilder: (_, i) {
                         final p = store.sparks[i];
-                        final blurred = !store.unblurredSparks;
+                        // Hook: 1st Secret Vibe is free & unblurred; remaining stay blurred on Free
+                        final blurred = !store.unblurredSparks && i > 0;
                         return VelvetPress(
                           onTap: () {
                             if (blurred) {
