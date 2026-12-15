@@ -6,7 +6,9 @@ class AppColors {
   static const Color obsidianLight = Color(0xFF1E1A2E);
   static const Color obsidianCard = Color(0xFF241F36);
 
-  // Gradient
+  // Gradient & Royal Accents
+  static const Color champagneGold = Color(0xFFE5C585);
+  static const Color champagneGoldDeep = Color(0xFFC9A258);
   static const Color roseGold = Color(0xFFFF968A);
   static const Color electricViolet = Color(0xFFC679E3);
   static const Color accentPink = Color(0xFFE879A0);

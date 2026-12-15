@@ -227,7 +227,7 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
             ? expiresAt.difference(DateTime.now()).inDays.clamp(0, 365)
             : 0;
         final accent =
-            _isVipSelected ? const Color(0xFFF43F5E) : AppColors.electricViolet;
+            _isVipSelected ? AppColors.champagneGold : AppColors.roseGold;
         final perks = _isVipSelected ? _vipPerks : _clubPerks;
 
         return Container(
@@ -238,17 +238,17 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
         color: AppColors.obsidian,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
         border: Border(
-          top: BorderSide(color: accent.withValues(alpha: 0.45), width: 1.2),
+          top: BorderSide(color: accent.withValues(alpha: 0.50), width: 1.0),
         ),
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            accent.withValues(alpha: 0.16),
+            const Color(0xFF2B2142),
             AppColors.obsidianCard,
             AppColors.obsidian,
           ],
-          stops: const [0.0, 0.24, 1.0],
+          stops: const [0.0, 0.28, 1.0],
         ),
       ),
       child: Column(
@@ -274,18 +274,18 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
+                          horizontal: 12,
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
                           gradient: _isVipSelected
                               ? const LinearGradient(
                                   colors: [
-                                    Color(0xFFF43F5E),
-                                    Color(0xFFF59E0B),
+                                    AppColors.champagneGold,
+                                    AppColors.champagneGoldDeep,
                                   ],
                                 )
-                              : AppColors.primaryGradient,
+                              : AppColors.primaryGradientHorizontal,
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Row(
@@ -295,17 +295,17 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
                               _isVipSelected
                                   ? Icons.workspace_premium_rounded
                                   : Icons.auto_awesome_rounded,
-                              color: Colors.white,
+                              color: AppColors.obsidian,
                               size: 13,
                             ),
                             const SizedBox(width: 5),
                             Text(
                               _isVipSelected ? 'VIVR VIP CLUB' : 'VIVR CLUB',
                               style: const TextStyle(
-                                color: Colors.white,
+                                color: AppColors.obsidian,
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
-                                letterSpacing: 1.0,
+                                letterSpacing: 1.1,
                               ),
                             ),
                           ],
@@ -360,10 +360,11 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF22C55E).withValues(alpha: 0.12),
+                        color: AppColors.champagneGold.withValues(alpha: 0.10),
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
-                          color: const Color(0xFF22C55E).withValues(alpha: 0.45),
+                          color: AppColors.champagneGold.withValues(alpha: 0.45),
+                          width: 0.9,
                         ),
                       ),
                       child: Row(
@@ -372,13 +373,13 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
                             width: 36,
                             height: 36,
                             decoration: BoxDecoration(
-                              color: const Color(0xFF22C55E)
-                                  .withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(12),
+                              color: AppColors.champagneGold
+                                  .withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(11),
                             ),
                             child: const Icon(
-                              Icons.verified_rounded,
-                              color: Color(0xFF22C55E),
+                              Icons.workspace_premium_rounded,
+                              color: AppColors.champagneGold,
                               size: 20,
                             ),
                           ),
@@ -390,7 +391,7 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
                                 Text(
                                   '${ent.displayPlanName} • Active',
                                   style: const TextStyle(
-                                    color: Color(0xFF4ADE80),
+                                    color: AppColors.champagneGold,
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w800,
                                   ),
@@ -674,10 +675,10 @@ class _VivrPaywallSheetState extends State<VivrPaywallSheet> {
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF43F5E).withValues(alpha: 0.14),
+                        color: AppColors.champagneGold.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: const Color(0xFFF43F5E).withValues(alpha: 0.45),
+                          color: AppColors.champagneGold.withValues(alpha: 0.45),
                         ),
                       ),
                       child: Text(
@@ -858,7 +859,7 @@ class _VipSpotlightTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const vipAccent = Color(0xFFF43F5E);
+    const vipAccent = AppColors.champagneGold;
     final borderColor =
         isActivePlan ? const Color(0xFF22C55E) : (selected ? vipAccent : AppColors.glassBorder);
     return GestureDetector(
@@ -900,7 +901,7 @@ class _VipSpotlightTile extends StatelessWidget {
               height: 42,
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFFF43F5E), Color(0xFFF59E0B)],
+                  colors: [AppColors.champagneGold, AppColors.champagneGoldDeep],
                 ),
                 borderRadius: BorderRadius.circular(14),
               ),
@@ -1046,7 +1047,7 @@ class _MatrixRow extends StatelessWidget {
               vipVal,
               textAlign: TextAlign.end,
               style: const TextStyle(
-                color: Color(0xFFF43F5E),
+                color: AppColors.champagneGold,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),

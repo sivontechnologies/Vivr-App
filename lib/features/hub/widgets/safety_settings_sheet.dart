@@ -520,40 +520,42 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // ── Hero Verification Card ──
+                      // ── Royal Verification Crest Card ──
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          gradient: LinearGradient(
+                          gradient: const LinearGradient(
                             colors: [
-                              const Color(0xFF13221D),
-                              AppColors.obsidianCard,
+                              Color(0xFF28203B),
+                              Color(0xFF1C172B),
                             ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
-                          borderRadius: BorderRadius.circular(22),
+                          borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: AppColors.success.withValues(alpha: 0.4),
+                            color: AppColors.champagneGold.withValues(alpha: 0.42),
+                            width: 0.9,
                           ),
                         ),
                         child: Row(
                           children: [
                             Container(
-                              width: 44,
-                              height: 44,
+                              width: 42,
+                              height: 42,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: AppColors.success.withValues(alpha: 0.14),
+                                color: AppColors.champagneGold.withValues(alpha: 0.12),
                                 border: Border.all(
-                                  color: AppColors.success.withValues(alpha: 0.45),
+                                  color: AppColors.champagneGold.withValues(alpha: 0.45),
+                                  width: 0.8,
                                 ),
                               ),
-                              child: const Icon(Icons.verified_rounded,
-                                  color: AppColors.success, size: 22),
+                              child: const Icon(Icons.verified_user_outlined,
+                                  color: AppColors.champagneGold, size: 20),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 14),
                             const Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -564,14 +566,16 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                                       color: AppColors.textPrimary,
                                       fontSize: 14.5,
                                       fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.2,
                                     ),
                                   ),
                                   SizedBox(height: 2),
                                   Text(
-                                    'Trusted Pool Signature',
+                                    'Royal Trust Signature',
                                     style: TextStyle(
-                                      color: AppColors.textSecondary,
+                                      color: AppColors.champagneGold,
                                       fontSize: 11.5,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
                                 ],
@@ -581,19 +585,19 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                               onTap: _reverifying ? () {} : _reverifySelfie,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 11, vertical: 7),
+                                    horizontal: 12, vertical: 7),
                                 decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.06),
-                                  borderRadius: BorderRadius.circular(14),
+                                  color: AppColors.champagneGold.withValues(alpha: 0.10),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
-                                    color: AppColors.roseGold
-                                        .withValues(alpha: 0.45),
+                                    color: AppColors.champagneGold.withValues(alpha: 0.45),
+                                    width: 0.8,
                                   ),
                                 ),
                                 child: Text(
                                   _reverifying ? 'Checking…' : 'Re-Verify',
                                   style: const TextStyle(
-                                    color: AppColors.roseGold,
+                                    color: AppColors.champagneGold,
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -604,19 +608,27 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                         ),
                       ),
 
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 22),
 
-                      // ── 2x2 Bento Grid: Privacy & Vibe Preferences ──
-                      const _SectionTitle('PRIVACY & VIBE PREFERENCES'),
+                      // ── Sleek Royal Grouped Panel: Privacy & Preferences ──
+                      const _SectionTitle('PRIVACY & PREFERENCES'),
                       const SizedBox(height: 10),
 
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _BentoSwitchCard(
-                              icon: Icons.bolt_rounded,
-                              title: '24-Hr Pool',
-                              subtitle: 'Daily discovery',
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.obsidianCard,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: AppColors.champagneGold.withValues(alpha: 0.18),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            _RoyalToggleTile(
+                              icon: Icons.visibility_outlined,
+                              title: '24-Hour Discovery Pool',
+                              subtitle: 'Appear in today’s verified Explore deck',
                               value: _activePoolVisible,
                               onChanged: (v) {
                                 HapticFeedback.selectionClick();
@@ -624,13 +636,15 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                                 ApiService.updateSettings(activePoolVisible: v);
                               },
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _BentoSwitchCard(
+                            Divider(
+                              height: 1,
+                              thickness: 0.6,
+                              color: Colors.white.withValues(alpha: 0.08),
+                            ),
+                            _RoyalToggleTile(
                               icon: Icons.graphic_eq_rounded,
-                              title: 'Blind Vibe',
-                              subtitle: '9 PM – 12:30 AM',
+                              title: 'Blind Vibe Lounges',
+                              subtitle: 'Voice-first rooms • 9:00 PM – 12:30 AM',
                               value: _blindVibeRoomsEnabled,
                               onChanged: (v) {
                                 HapticFeedback.selectionClick();
@@ -638,17 +652,15 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                                 ApiService.updateSettings(blindVibeEnabled: v);
                               },
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _BentoSwitchCard(
-                              icon: Icons.location_city_rounded,
-                              title: 'City Only',
-                              subtitle: 'Hide exact km',
+                            Divider(
+                              height: 1,
+                              thickness: 0.6,
+                              color: Colors.white.withValues(alpha: 0.08),
+                            ),
+                            _RoyalToggleTile(
+                              icon: Icons.location_on_outlined,
+                              title: 'City-Only Privacy',
+                              subtitle: 'Hide exact km distance on your card',
                               value: _hideExactDistance,
                               onChanged: (v) {
                                 HapticFeedback.selectionClick();
@@ -656,47 +668,71 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                                 ApiService.updateSettings(hideExactDistance: v);
                               },
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _BentoSwitchCard(
+                            Divider(
+                              height: 1,
+                              thickness: 0.6,
+                              color: Colors.white.withValues(alpha: 0.08),
+                            ),
+                            _RoyalToggleTile(
                               icon: Icons.videocam_outlined,
-                              title: 'Video & Read',
-                              subtitle: 'Date invites',
+                              title: 'Video & Date Invites',
+                              subtitle: 'Allow incoming HD video date requests',
                               value: _readReceiptsAndInvites,
                               onChanged: (v) {
                                 HapticFeedback.selectionClick();
                                 setState(() => _readReceiptsAndInvites = v);
                               },
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
 
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 22),
 
-                      // ── Quick Actions Grid ──
-                      const _SectionTitle('TRUST & EXPERIENCE'),
+                      // ── Royal Grouped Panel: Trust & Account ──
+                      const _SectionTitle('TRUST & ACCOUNT'),
                       const SizedBox(height: 10),
 
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _BentoActionTile(
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.obsidianCard,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: AppColors.champagneGold.withValues(alpha: 0.18),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            _RoyalMenuTile(
+                              icon: Icons.block_rounded,
+                              iconColor: AppColors.error,
+                              title: 'Blocked Users',
+                              subtitle: 'View, unblock or remove blocked profiles',
+                              onTap: _showBlockedUsersSheet,
+                            ),
+                            Divider(
+                              height: 1,
+                              thickness: 0.6,
+                              color: Colors.white.withValues(alpha: 0.08),
+                            ),
+                            _RoyalMenuTile(
                               icon: Icons.shield_outlined,
-                              title: 'Safety Guide',
-                              subtitle: 'Block & Report',
-                              accent: AppColors.roseGold,
+                              iconColor: AppColors.champagneGold,
+                              title: 'Safety & Report Guide',
+                              subtitle: 'Zero-tolerance community standards',
                               onTap: _showBlockReportGuide,
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _BentoActionTile(
+                            Divider(
+                              height: 1,
+                              thickness: 0.6,
+                              color: Colors.white.withValues(alpha: 0.08),
+                            ),
+                            _RoyalMenuTile(
                               icon: Icons.edit_outlined,
+                              iconColor: AppColors.roseGold,
                               title: 'Edit Profile',
-                              subtitle: 'Photos & info',
-                              accent: AppColors.electricViolet,
+                              subtitle: 'Update photos, city & vibe prompt',
                               onTap: () async {
                                 final draft = await SessionService.getUserDraft();
                                 if (!context.mounted) return;
@@ -704,17 +740,8 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                                 EditProfilePage.open(context, draft);
                               },
                             ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 10),
-                      _BentoActionTile(
-                        icon: Icons.block_rounded,
-                        title: 'Blocked Users',
-                        subtitle: 'View, unblock or remove blocked profiles',
-                        accent: AppColors.error,
-                        onTap: _showBlockedUsersSheet,
+                          ],
+                        ),
                       ),
 
                       const SizedBox(height: 20),
@@ -907,6 +934,163 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                   ),
                 ),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RoyalToggleTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _RoyalToggleTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () => onChanged(!value),
+      borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: value
+                    ? AppColors.champagneGold.withValues(alpha: 0.14)
+                    : Colors.white.withValues(alpha: 0.05),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(
+                  color: value
+                      ? AppColors.champagneGold.withValues(alpha: 0.38)
+                      : Colors.white.withValues(alpha: 0.08),
+                  width: 0.8,
+                ),
+              ),
+              child: Icon(
+                icon,
+                color: value ? AppColors.champagneGold : AppColors.textMuted,
+                size: 18,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            CupertinoSwitch(
+              value: value,
+              activeTrackColor: AppColors.champagneGoldDeep,
+              thumbColor: Colors.white,
+              onChanged: onChanged,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RoyalMenuTile extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _RoyalMenuTile({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return VelvetPress(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: iconColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(
+                  color: iconColor.withValues(alpha: 0.30),
+                  width: 0.8,
+                ),
+              ),
+              child: Icon(icon, color: iconColor, size: 18),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.textMuted,
+              size: 20,
             ),
           ],
         ),
