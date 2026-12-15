@@ -403,6 +403,22 @@ class ApiService {
     return res['success'] == true;
   }
 
+  static Future<List<Map<String, dynamic>>> getBlockedUsers() async {
+    final res = await _request('GET', '/api/safety/blocks');
+    if (res['success'] != true || res['blockedUsers'] is! List) return [];
+    return (res['blockedUsers'] as List).cast<Map<String, dynamic>>();
+  }
+
+  static Future<bool> unblockUser(String targetUserId) async {
+    final res = await _request('DELETE', '/api/safety/block/$targetUserId');
+    return res['success'] == true;
+  }
+
+  static Future<bool> removeUser(String targetUserId) async {
+    final res = await _request('DELETE', '/api/safety/remove/$targetUserId');
+    return res['success'] == true;
+  }
+
   // ── Subscription, Trial & Quota Endpoints ──
 
   static Future<Map<String, dynamic>> getSubscriptionStatus() async {

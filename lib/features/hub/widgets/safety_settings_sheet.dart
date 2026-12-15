@@ -7,6 +7,7 @@ import 'package:vivr/core/services/api_service.dart';
 import 'package:vivr/core/services/session_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
+import 'package:vivr/core/widgets/vivr_photo.dart';
 import 'package:vivr/features/auth/screens/auth_screen.dart';
 import 'package:vivr/features/hub/screens/edit_profile_page.dart';
 import 'package:vivr/features/hub/screens/legal_info_pages.dart';
@@ -71,6 +72,16 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
     if (ok == true && mounted) {
       _toast('Live selfie verified! Trust signature refreshed for 7 days.');
     }
+  }
+
+  void _showBlockedUsersSheet() {
+    HapticFeedback.lightImpact();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => const _BlockedUsersSheet(),
+    );
   }
 
   void _showBlockReportGuide() {
@@ -700,6 +711,15 @@ class _SafetySettingsSheetState extends State<SafetySettingsSheet> {
                         ],
                       ),
 
+                      const SizedBox(height: 10),
+                      _BentoActionTile(
+                        icon: Icons.block_rounded,
+                        title: 'Blocked Users',
+                        subtitle: 'View, unblock or remove blocked profiles',
+                        accent: AppColors.error,
+                        onTap: _showBlockedUsersSheet,
+                      ),
+
                       const SizedBox(height: 20),
 
                       // ── About Sivon Technologies & Legal ──
@@ -1058,6 +1078,290 @@ class _BentoActionTile extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _BlockedUsersSheet extends StatefulWidget {
+  const _BlockedUsersSheet();
+
+  @override
+  State<_BlockedUsersSheet> createState() => _BlockedUsersSheetState();
+}
+
+class _BlockedUsersSheetState extends State<_BlockedUsersSheet> {
+  bool _loading = true;
+  List<Map<String, dynamic>> _users = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final list = await ApiService.getBlockedUsers();
+    if (!mounted) return;
+    setState(() {
+      _users = list;
+      _loading = false;
+    });
+  }
+
+  Future<bool> _confirm({
+    required String title,
+    required String message,
+    required String confirmLabel,
+    bool destructive = false,
+  }) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.obsidianCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: AppColors.glassBorder),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          message,
+          style: const TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 13.5,
+            height: 1.4,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: AppColors.textMuted),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              confirmLabel,
+              style: TextStyle(
+                color: destructive ? AppColors.error : AppColors.roseGold,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  Future<void> _unblock(Map<String, dynamic> u) async {
+    final name = (u['name'] ?? 'this user').toString();
+    final ok = await _confirm(
+      title: 'Unblock $name?',
+      message: '$name will be unblocked and can appear in your Explore swipe feed again.',
+      confirmLabel: 'Unblock',
+    );
+    if (!ok) return;
+    final success = await ApiService.unblockUser(u['id'].toString());
+    if (!mounted) return;
+    if (success) {
+      setState(() => _users.removeWhere((x) => x['id'] == u['id']));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.obsidianCard,
+          content: Text(
+            '$name unblocked and restored to Explore.',
+            style: const TextStyle(color: AppColors.textPrimary),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _remove(Map<String, dynamic> u) async {
+    final name = (u['name'] ?? 'this user').toString();
+    final ok = await _confirm(
+      title: 'Remove $name?',
+      message: '$name will be removed from Blocked Users, Sparks, and matches.',
+      confirmLabel: 'Remove',
+      destructive: true,
+    );
+    if (!ok) return;
+    final success = await ApiService.removeUser(u['id'].toString());
+    if (!mounted) return;
+    if (success) {
+      setState(() => _users.removeWhere((x) => x['id'] == u['id']));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.obsidianCard,
+          content: Text(
+            '$name removed from Sparks and Blocked Users.',
+            style: const TextStyle(color: AppColors.textPrimary),
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.72,
+      ),
+      decoration: const BoxDecoration(
+        color: AppColors.obsidianCard,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        border: Border(top: BorderSide(color: AppColors.glassBorder)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        14,
+        20,
+        MediaQuery.of(context).viewPadding.bottom + 20,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Row(
+            children: [
+              Icon(Icons.block_rounded, color: AppColors.error, size: 20),
+              SizedBox(width: 10),
+              Text(
+                'Blocked Users',
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 40),
+              child: CircularProgressIndicator(color: AppColors.roseGold),
+            )
+          else if (_users.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 36),
+              child: Text(
+                'No blocked users right now.',
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 13.5),
+              ),
+            )
+          else
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: _users.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (_, i) {
+                  final u = _users[i];
+                  final photos = (u['photos'] as List?)?.cast<String>() ?? [];
+                  final name = (u['name'] ?? 'Member').toString();
+                  final city = (u['city'] ?? '').toString();
+                  return Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.obsidianCard,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: AppColors.glassBorder),
+                    ),
+                    child: Row(
+                      children: [
+                        ClipOval(
+                          child: photos.isNotEmpty
+                              ? VivrPhoto(
+                                  photos.first,
+                                  width: 44,
+                                  height: 44,
+                                  fit: BoxFit.cover,
+                                )
+                              : Container(
+                                  width: 44,
+                                  height: 44,
+                                  color: AppColors.glassFill,
+                                  child: const Icon(
+                                    Icons.person_outline,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppColors.textPrimary,
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (city.isNotEmpty)
+                                Text(
+                                  city,
+                                  style: const TextStyle(
+                                    color: AppColors.textMuted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => _unblock(u),
+                          child: const Text(
+                            'Unblock',
+                            style: TextStyle(
+                              color: AppColors.roseGold,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => _remove(u),
+                          child: const Text(
+                            'Remove',
+                            style: TextStyle(
+                              color: AppColors.error,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
       ),
     );
   }

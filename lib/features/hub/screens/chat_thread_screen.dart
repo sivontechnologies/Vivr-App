@@ -162,6 +162,60 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     );
   }
 
+  Future<bool> _confirmSafetyAction({
+    required String title,
+    required String message,
+    required String confirmLabel,
+    bool destructive = false,
+  }) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.obsidianCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: AppColors.glassBorder),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          message,
+          style: const TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 13.5,
+            height: 1.4,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: AppColors.textMuted),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              confirmLabel,
+              style: TextStyle(
+                color: destructive ? AppColors.error : AppColors.roseGold,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return result == true;
+  }
+
   void _showSafetyOptions() {
     HapticFeedback.lightImpact();
     final p = widget.thread.profile;
@@ -211,14 +265,22 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                 const SizedBox(height: 8),
                 _SafetyOptionRow(
                   icon: Icons.link_off_rounded,
-                  title: 'Unmatch ${p.name}',
-                  subtitle: 'Closes this chat slot and removes the match',
+                  title: 'Unmatch & Remove ${p.name}',
+                  subtitle: 'Closes chat & removes from Sparks',
                   color: AppColors.textPrimary,
                   onTap: () async {
                     Navigator.pop(ctx);
+                    final confirmed = await _confirmSafetyAction(
+                      title: 'Remove ${p.name}?',
+                      message:
+                          '${p.name} will be removed from your active chats and Sparks.',
+                      confirmLabel: 'Remove',
+                    );
+                    if (!confirmed) return;
                     if (widget.thread.id != null) {
                       await ApiService.unmatchThread(widget.thread.id!);
                     }
+                    await ApiService.removeUser(p.id);
                     widget.store.removeThread(widget.thread);
                     if (mounted) Navigator.of(context).pop();
                   },
@@ -231,6 +293,14 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                   color: AppColors.roseGold,
                   onTap: () async {
                     Navigator.pop(ctx);
+                    final confirmed = await _confirmSafetyAction(
+                      title: 'Report & Block ${p.name}?',
+                      message:
+                          '${p.name} will be reported and moved to Blocked Users in Settings.',
+                      confirmLabel: 'Report & Block',
+                      destructive: true,
+                    );
+                    if (!confirmed) return;
                     await ApiService.reportUser(
                       p.id,
                       'Inappropriate behavior',
@@ -244,10 +314,18 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                 _SafetyOptionRow(
                   icon: Icons.block_rounded,
                   title: 'Block ${p.name}',
-                  subtitle: 'They cannot message or see your profile again',
+                  subtitle: 'Move to Blocked Users in Settings',
                   color: AppColors.error,
                   onTap: () async {
                     Navigator.pop(ctx);
+                    final confirmed = await _confirmSafetyAction(
+                      title: 'Block ${p.name}?',
+                      message:
+                          'They cannot message or see you. You can unblock or remove them later in Settings -> Blocked Users.',
+                      confirmLabel: 'Block',
+                      destructive: true,
+                    );
+                    if (!confirmed) return;
                     await ApiService.blockUser(p.id);
                     widget.store.removeThread(widget.thread);
                     if (mounted) Navigator.of(context).pop();
