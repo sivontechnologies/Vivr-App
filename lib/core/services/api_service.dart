@@ -109,6 +109,27 @@ class ApiService {
     return res['user'] as Map<String, dynamic>?;
   }
 
+  static Future<VerifiedProfile?> getProfileById(String id) async {
+    final res = await _request('GET', '/api/profiles/$id');
+    if (res['success'] != true || res['profile'] is! Map<String, dynamic>) {
+      return null;
+    }
+    final p = res['profile'] as Map<String, dynamic>;
+    final rawPhotos = (p['photos'] as List?)?.cast<String>() ?? [];
+    return VerifiedProfile(
+      id: p['id'].toString(),
+      name: (p['name'] ?? 'Member').toString(),
+      age: (p['age'] as num?)?.toInt() ?? 24,
+      city: (p['city'] ?? 'Noida').toString(),
+      vibePrompt:
+          (p['vibe_prompt'] ?? 'Late-night coffee & candid talks').toString(),
+      sharedVibe: (p['bio'] ?? 'Blind Vibe Room').toString(),
+      photos: rawPhotos,
+      voiceTag: '0:24',
+      vipSpotlight: p['subscription_tier'] == 'vip',
+    );
+  }
+
   /// Uploads a local image file to a Supabase Storage bucket ('profile-photos'
   /// or 'live-moments') via `/api/media/upload` and returns its public URL.
   /// Existing `http(s)://` or `assets/` paths are returned unchanged.

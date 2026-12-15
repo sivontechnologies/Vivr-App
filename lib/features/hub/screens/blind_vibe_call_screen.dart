@@ -69,6 +69,8 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
   String? _myZegoUserId;
   String? _remoteZegoUserId;
   String? _remoteZegoUserName;
+  VerifiedProfile? _remoteProfile;
+  String? _fetchedRemoteId;
   StreamSubscription? _zegoUserSub;
   StreamSubscription? _zegoCmdSub;
   Timer? _roomSyncTimer;
@@ -198,10 +200,16 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
         .where((n) => n.isNotEmpty)
         .toList();
 
+    final nextRemoteId = hasRemote ? remoteUsers.first.id : null;
+    if (nextRemoteId != null && _fetchedRemoteId != nextRemoteId) {
+      _fetchedRemoteId = nextRemoteId;
+      _fetchRemoteProfile(nextRemoteId);
+    }
+
     setState(() {
       _liveRoomCount = users.isNotEmpty ? users.length : 1;
       _liveRoomNames = names;
-      _remoteZegoUserId = hasRemote ? remoteUsers.first.id : null;
+      _remoteZegoUserId = nextRemoteId;
       _remoteZegoUserName = hasRemote ? remoteUsers.first.name.trim() : null;
       if (hasRemote && !_partnerConnected) {
         _partnerConnected = true;
@@ -212,10 +220,20 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
         _remoteReveal = false;
         _myReveal = false;
         _bothRevealed = false;
+        _remoteProfile = null;
+        _fetchedRemoteId = null;
         _timer?.cancel();
         _timer = null;
       }
     });
+  }
+
+  Future<void> _fetchRemoteProfile(String remoteId) async {
+    final profile = await ApiService.getProfileById(remoteId);
+    if (!mounted || profile == null) return;
+    if (_remoteZegoUserId == remoteId) {
+      setState(() => _remoteProfile = profile);
+    }
   }
 
   void _onRoomCommand(ZegoInRoomCommandReceivedData event) {
@@ -266,39 +284,42 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
   }
 
   VerifiedProfile get _currentPartner {
+    if (_remoteProfile != null) {
+      return _remoteProfile!;
+    }
     if (_remoteZegoUserId != null) {
       for (final p in _partners) {
         if (ZegoService.cleanId(p.id) == _remoteZegoUserId) {
           return p;
         }
       }
-      final fallback = VivrMockData.discoveryFeed.first;
       return VerifiedProfile(
         id: _remoteZegoUserId!,
         name: (_remoteZegoUserName != null && _remoteZegoUserName!.isNotEmpty)
             ? _remoteZegoUserName!
             : 'Vivr Member',
-        age: fallback.age,
-        city: fallback.city,
+        age: 24,
+        city: 'Blind Vibe Room',
         vibePrompt: _currentPrompt,
         sharedVibe: 'Blind Vibe Room',
-        photos: fallback.photos,
-        voiceTag: fallback.voiceTag,
+        photos: const [],
+        voiceTag: '0:24',
       );
     }
-    final list = _partners.isNotEmpty ? _partners : VivrMockData.discoveryFeed;
-    return list[_partnerIndex % list.length];
+    return VerifiedProfile(
+      id: 'waiting',
+      name: 'Partner',
+      age: 24,
+      city: 'Blind Vibe Room',
+      vibePrompt: _currentPrompt,
+      sharedVibe: 'Blind Vibe Room',
+      photos: const [],
+      voiceTag: '0:00',
+    );
   }
 
   String get _currentPrompt {
     return _prompts[_partnerIndex % _prompts.length];
-  }
-
-  void _fastForwardForDemo() {
-    if (_secondsLeft > 0) {
-      HapticFeedback.selectionClick();
-      setState(() => _secondsLeft = 0);
-    }
   }
 
   void _handleReveal() {
@@ -430,51 +451,48 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
                         ),
                       ),
 
-                      // Minimal central status pill (tap to fast-forward for demo testing)
+                      // Minimal central status pill (timer cannot be skipped)
                       Flexible(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: VelvetPress(
-                            onTap: _fastForwardForDemo,
-                            child: GradientBorderContainer(
-                              borderRadius: 22,
-                              strokeWidth: 1,
-                              fillColor: AppColors.obsidianCard,
-                              gradient: LinearGradient(colors: [
-                                AppColors.roseGold.withValues(alpha: 0.55),
-                                AppColors.electricViolet.withValues(alpha: 0.55),
-                              ]),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 7),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: _isVideoUnlocked
-                                          ? AppColors.success
-                                          : AppColors.roseGold,
+                          child: GradientBorderContainer(
+                            borderRadius: 22,
+                            strokeWidth: 1,
+                            fillColor: AppColors.obsidianCard,
+                            gradient: LinearGradient(colors: [
+                              AppColors.roseGold.withValues(alpha: 0.55),
+                              AppColors.electricViolet.withValues(alpha: 0.55),
+                            ]),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 7),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: _isVideoUnlocked
+                                        ? AppColors.success
+                                        : AppColors.roseGold,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    '$roomTitle • $_clock',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppColors.textPrimary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      fontFeatures: [FontFeature.tabularFigures()],
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
-                                  Flexible(
-                                    child: Text(
-                                      '$roomTitle • $_clock',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: AppColors.textPrimary,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        fontFeatures: [FontFeature.tabularFigures()],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -594,7 +612,9 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
                               : _AuraCoreView(
                                   key: ValueKey('blind-aura-${partner.id}'),
                                   breathAnimation: _breathCtrl,
-                                  partnerPhoto: partner.photos.first,
+                                  partnerPhoto: partner.photos.isNotEmpty
+                                      ? partner.photos.first
+                                      : null,
                                   micMuted: _micMuted,
                                   myReveal: _myReveal,
                                   isVideoUnlocked: _isVideoUnlocked,
@@ -702,7 +722,7 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
                                                 color: AppColors.glassBorder),
                                           ),
                                           content: Text(
-                                            'Blind audio spark active. Video reveals after 2 minutes ($_clock remaining). Tap timer to skip.',
+                                            'Blind audio spark active. Video unlocks after 2 minutes ($_clock remaining).',
                                             style: const TextStyle(
                                               color: AppColors.textPrimary,
                                               fontSize: 13,
@@ -780,7 +800,7 @@ class _BlindVibeCallScreenState extends State<BlindVibeCallScreen>
 
 class _AuraCoreView extends StatelessWidget {
   final Animation<double> breathAnimation;
-  final String partnerPhoto;
+  final String? partnerPhoto;
   final bool micMuted;
   final bool myReveal;
   final bool isVideoUnlocked;
@@ -845,10 +865,23 @@ class _AuraCoreView extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                      child: VivrPhoto(partnerPhoto, fit: BoxFit.cover),
-                    ),
+                    if (partnerPhoto != null && partnerPhoto!.isNotEmpty)
+                      ImageFiltered(
+                        imageFilter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                        child: VivrPhoto(partnerPhoto, fit: BoxFit.cover),
+                      )
+                    else
+                      Container(
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            colors: [
+                              AppColors.roseGold.withValues(alpha: 0.28),
+                              AppColors.electricViolet.withValues(alpha: 0.22),
+                              const Color(0xFF121118),
+                            ],
+                          ),
+                        ),
+                      ),
                     Container(color: Colors.black.withValues(alpha: 0.32)),
                     Center(
                       child: _BreathingSoundwaveBars(
@@ -985,7 +1018,10 @@ class _RevealedMatchCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  VivrPhoto(partner.photos.first, fit: BoxFit.cover),
+                  VivrPhoto(
+                    partner.photos.isNotEmpty ? partner.photos.first : null,
+                    fit: BoxFit.cover,
+                  ),
                   Container(
                     decoration: const BoxDecoration(
                       gradient: LinearGradient(

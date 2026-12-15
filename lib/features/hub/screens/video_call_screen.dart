@@ -94,7 +94,9 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
             children: [
               ClipOval(
                 child: VivrPhoto(
-                  widget.profile.photos.first,
+                  widget.profile.photos.isNotEmpty
+                      ? widget.profile.photos.first
+                      : null,
                   width: 96,
                   height: 96,
                   fit: BoxFit.cover,
@@ -194,7 +196,9 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
                     children: [
                       ClipOval(
                         child: VivrPhoto(
-                          widget.profile.photos.first,
+                          widget.profile.photos.isNotEmpty
+                              ? widget.profile.photos.first
+                              : null,
                           width: 24,
                           height: 24,
                           fit: BoxFit.cover,
