@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:vivr/core/models/vivr_profile.dart';
 import 'package:vivr/core/motion/vivr_curves.dart';
+import 'package:vivr/core/services/api_service.dart';
 import 'package:vivr/core/theme/app_colors.dart';
 import 'package:vivr/core/widgets/velvet_press.dart';
 import 'package:vivr/core/widgets/vivr_photo.dart';
@@ -48,10 +49,23 @@ class _StepPhotosCardState extends State<StepPhotosCard> {
         maxWidth: 1080,
       );
       if (picked == null || !mounted) return;
+      final localPath = picked.path;
       setState(() {
-        widget.draft.photos[slotIndex] = picked.path;
+        widget.draft.photos[slotIndex] = localPath;
       });
       widget.onChanged();
+      // Pre-upload to Supabase bucket immediately so profile creation is instant & reliable
+      ApiService.uploadImageToBucket(
+        filePath: localPath,
+        bucket: 'profile-photos',
+      ).then((url) {
+        if (mounted &&
+            url.startsWith('http') &&
+            widget.draft.photos[slotIndex] == localPath) {
+          setState(() => widget.draft.photos[slotIndex] = url);
+          widget.onChanged();
+        }
+      });
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
