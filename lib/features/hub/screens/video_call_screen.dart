@@ -142,13 +142,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
           ..useSpeakerWhenJoining = true
           ..duration.isVisible = true
           ..audioVideoView.useVideoViewAspectFill = true
-          ..topMenuBar.isVisible = true
-          ..topMenuBar.backgroundColor = const Color(0x9912101A)
-          ..topMenuBar.hideAutomatically = false
-          ..topMenuBar.buttons = [
-            ZegoCallMenuBarButtonName.switchCameraButton,
-            ZegoCallMenuBarButtonName.switchAudioOutputButton,
-          ]
+          ..topMenuBar.isVisible = false
           ..bottomMenuBar.isVisible = true
           ..bottomMenuBar.backgroundColor = const Color(0xE612101A)
           ..bottomMenuBar.hideAutomatically = false

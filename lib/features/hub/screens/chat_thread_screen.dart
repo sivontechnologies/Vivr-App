@@ -67,7 +67,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     if (text.isEmpty) return;
     HapticFeedback.lightImpact();
     _ctrl.clear();
-    setState(() => widget.store.send(widget.thread, text));
+    widget.store.send(widget.thread, text);
     _toBottom();
   }
 
@@ -613,10 +613,32 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                       mine: msgs[i].mine,
                     );
                   }
-                  return _Bubble(
-                    key: ValueKey('${widget.thread.profile.id}-$i'),
-                    text: msgs[i].text,
-                    mine: msgs[i].mine,
+                  final msg = msgs[i];
+                  return GestureDetector(
+                    onLongPress: (msg.mine && !msg.isDeleted)
+                        ? () async {
+                            HapticFeedback.mediumImpact();
+                            final confirmed = await _confirmSafetyAction(
+                              title: 'Delete message?',
+                              message:
+                                  'This message will be deleted for both of you.',
+                              confirmLabel: 'Delete',
+                              destructive: true,
+                            );
+                            if (confirmed) {
+                              await widget.store.deleteMessage(
+                                widget.thread,
+                                msg,
+                              );
+                            }
+                          }
+                        : null,
+                    child: _Bubble(
+                      key: ValueKey(
+                          '${widget.thread.profile.id}-$i-${msg.isDeleted}'),
+                      text: msg.text,
+                      mine: msg.mine,
+                    ),
                   );
                 },
               ),
@@ -961,6 +983,45 @@ class _Bubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDeleted = text == ChatStore.deletedMarker;
+    if (isDeleted) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Align(
+          alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.04),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.09),
+                width: 0.7,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.block_rounded,
+                  size: 12,
+                  color: AppColors.textMuted.withValues(alpha: 0.8),
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  mine ? 'You deleted this message' : 'This message was deleted',
+                  style: TextStyle(
+                    color: AppColors.textMuted.withValues(alpha: 0.9),
+                    fontSize: 11.5,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: const Duration(milliseconds: 220),

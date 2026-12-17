@@ -272,7 +272,20 @@ class ApiService {
     String action, {
     bool activateChat = false,
   }) async {
-    final res = await _request(
+    final res = await sendVibeWithThread(
+      receiverId,
+      action,
+      activateChat: activateChat,
+    );
+    return res['mutual'] == true;
+  }
+
+  static Future<Map<String, dynamic>> sendVibeWithThread(
+    String receiverId,
+    String action, {
+    bool activateChat = false,
+  }) async {
+    return _request(
       'POST',
       '/api/vibes',
       body: {
@@ -281,7 +294,6 @@ class ApiService {
         if (activateChat) 'activateChat': true,
       },
     );
-    return res['mutual'] == true;
   }
 
   // ── Vibe Rooms & Live Moments ──
@@ -380,6 +392,14 @@ class ApiService {
     );
     if (res['success'] != true) return null;
     return res['message'] as Map<String, dynamic>?;
+  }
+
+  static Future<bool> deleteMessage(String threadId, String messageId) async {
+    final res = await _request(
+      'DELETE',
+      '/api/chats/$threadId/messages/$messageId',
+    );
+    return res['success'] == true;
   }
 
   static Future<bool> acceptCoffeeInvite(String messageId) async {

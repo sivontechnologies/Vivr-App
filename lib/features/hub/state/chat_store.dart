@@ -14,12 +14,14 @@ class CoffeeInvite {
 }
 
 class ChatMessage {
-  final String text;
+  String? id;
+  String text;
   final bool mine;
   final CoffeeInvite? invite;
-  const ChatMessage(this.text, {required this.mine, this.invite});
+  ChatMessage(this.text, {required this.mine, this.invite, this.id});
 
-  bool get isImage => text.startsWith(ChatStore.imagePrefix);
+  bool get isDeleted => text == ChatStore.deletedMarker;
+  bool get isImage => !isDeleted && text.startsWith(ChatStore.imagePrefix);
   String get imageSource =>
       isImage ? text.substring(ChatStore.imagePrefix.length) : text;
 }
@@ -49,6 +51,7 @@ class ChatThread {
 
   String get preview {
     if (messages.isEmpty) return tag;
+    if (messages.last.isDeleted) return 'Message deleted';
     return messages.last.isImage ? '📸 Photo' : messages.last.text;
   }
 }
@@ -56,6 +59,7 @@ class ChatThread {
 /// Manages Sparks strip + max-3 active chat slots, 100% synced with Vivr Backend / Supabase.
 class ChatStore extends ChangeNotifier {
   static const String imagePrefix = '__vivr_img__::';
+  static const String deletedMarker = '__vivr_deleted__';
 
   int maxSlots = 2;
   bool unblurredSparks = false;
@@ -243,6 +247,7 @@ class ChatStore extends ChangeNotifier {
               (m['content'] ?? '').toString(),
               mine: isMine,
               invite: invite,
+              id: m['id']?.toString(),
             ));
             final ms =
                 DateTime.tryParse((m['created_at'] ?? '').toString())
@@ -331,6 +336,7 @@ class ChatStore extends ChangeNotifier {
         (m['content'] ?? '').toString(),
         mine: isMine,
         invite: invite,
+        id: m['id']?.toString(),
       ));
       final ms =
           DateTime.tryParse((m['created_at'] ?? '').toString())
@@ -358,29 +364,44 @@ class ChatStore extends ChangeNotifier {
   static int syncFor(VerifiedProfile p) =>
       86 + (p.id.codeUnits.fold<int>(0, (a, b) => a + b) % 11);
 
-  /// Moves a spark into an active slot. Returns the persisted thread, or null if full.
+  /// Moves a spark into an active slot immediately and persists in background.
   Future<ChatThread?> startChat(VerifiedProfile p) async {
     final existing = threadFor(p.id);
     if (existing != null) return existing;
     if (isFull) return null;
     sparks.removeWhere((s) => s.id == p.id);
-    final threadId = _sparkThreadIds.remove(p.id);
-    final optimistic = ChatThread(id: threadId, profile: p, online: true);
-    active.insert(0, optimistic);
-    notifyListeners();
+    final knownThreadId = _sparkThreadIds.remove(p.id);
+    String? resolvedId = (knownThreadId != null &&
+            knownThreadId.isNotEmpty &&
+            knownThreadId != 'null')
+        ? knownThreadId
+        : null;
 
-    if (threadId != null && threadId.isNotEmpty && threadId != 'null') {
-      await ApiService.updateThreadStatus(threadId, 'active');
+    if (resolvedId != null) {
+      final res = await ApiService.updateThreadStatus(resolvedId, 'active');
+      if (res['success'] != true) return null;
     } else {
-      await ApiService.sendVibe(p.id, 'vibe', activateChat: true);
+      final res = await ApiService.sendVibeWithThread(
+        p.id,
+        'vibe',
+        activateChat: true,
+      );
+      if (res['success'] != true) return null;
+      final tMap = res['thread'] as Map<String, dynamic>?;
+      resolvedId = tMap?['id']?.toString();
     }
-    await syncFromBackend(silent: true);
-    final persisted = threadFor(p.id);
-    if (persisted == null) {
-      active.remove(optimistic);
-      notifyListeners();
+
+    if (resolvedId == null || resolvedId.isEmpty || resolvedId == 'null') {
+      await syncFromBackend(silent: true);
+      return threadFor(p.id);
     }
-    return persisted;
+
+    final created = ChatThread(id: resolvedId, profile: p, online: true);
+    active.insert(0, created);
+    notifyListeners();
+    // Refresh messages & metadata in background without blocking navigation
+    syncFromBackend(silent: true);
+    return created;
   }
 
   /// Called when mutual vibe is triggered (e.g., Blind Vibe Room or right swipe).
@@ -411,7 +432,8 @@ class ChatStore extends ChangeNotifier {
   }
 
   Future<void> send(ChatThread t, String text, {bool mine = true}) async {
-    t.messages.add(ChatMessage(text, mine: mine));
+    final msg = ChatMessage(text, mine: mine);
+    t.messages.add(msg);
     t.timeLabel = 'Now';
     t.unread = false;
     notifyListeners();
@@ -424,9 +446,28 @@ class ChatStore extends ChangeNotifier {
         threadId = threadFor(t.profile.id)?.id;
       }
       if (threadId != null) {
-        await ApiService.sendMessage(threadId, text);
+        final saved = await ApiService.sendMessage(threadId, text);
+        if (saved != null && saved['id'] != null) {
+          msg.id = saved['id'].toString();
+        }
       }
     }
+  }
+
+  Future<bool> deleteMessage(ChatThread t, ChatMessage m) async {
+    if (!m.mine || m.isDeleted) return false;
+    final oldText = m.text;
+    m.text = deletedMarker;
+    notifyListeners();
+    if (t.id != null && m.id != null) {
+      final ok = await ApiService.deleteMessage(t.id!, m.id!);
+      if (!ok) {
+        m.text = oldText;
+        notifyListeners();
+        return false;
+      }
+    }
+    return true;
   }
 
   Future<void> sendPhoto(ChatThread t, String localPath) async {

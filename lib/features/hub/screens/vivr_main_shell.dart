@@ -109,8 +109,10 @@ class _VivrMainShellState extends State<VivrMainShell> {
       if (age != null) {
         _draft.serverAge = age;
       }
-      for (var i = 0; i < 3; i++) {
-        _draft.photos[i] = i < rawPhotos.length ? rawPhotos[i] : null;
+      if (rawPhotos.isNotEmpty) {
+        for (var i = 0; i < 3; i++) {
+          _draft.photos[i] = i < rawPhotos.length ? rawPhotos[i] : null;
+        }
       }
       if (rawCodes.isNotEmpty) {
         _inviteCodes = rawCodes;

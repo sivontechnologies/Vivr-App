@@ -9,11 +9,11 @@ class VivrCurves {
   static const Duration microPress = Duration(milliseconds: 130);
   static const Duration tabSlide = Duration(milliseconds: 340);
 
-  /// Smooth weighted cross-fade + subtle vertical settle route.
+  /// Smooth weighted cross-fade + crisp editorial slide route.
   static Route<T> route<T>(Widget page, {Duration? duration}) {
     return PageRouteBuilder<T>(
-      transitionDuration: duration ?? const Duration(milliseconds: 520),
-      reverseTransitionDuration: const Duration(milliseconds: 380),
+      transitionDuration: duration ?? const Duration(milliseconds: 320),
+      reverseTransitionDuration: const Duration(milliseconds: 260),
       pageBuilder: (_, __, ___) => page,
       transitionsBuilder: (_, animation, __, child) {
         final curved = CurvedAnimation(parent: animation, curve: velvet);
@@ -21,7 +21,7 @@ class VivrCurves {
           opacity: curved,
           child: SlideTransition(
             position: Tween<Offset>(
-              begin: const Offset(0, 0.03),
+              begin: const Offset(0.08, 0),
               end: Offset.zero,
             ).animate(curved),
             child: child,
