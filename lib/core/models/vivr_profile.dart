@@ -69,6 +69,8 @@ class VerifiedProfile {
     required this.voiceTag,
     this.vipSpotlight = false,
   });
+
+  String? get primaryPhoto => photos.isNotEmpty ? photos.first : null;
 }
 
 class VibeRoomPreview {

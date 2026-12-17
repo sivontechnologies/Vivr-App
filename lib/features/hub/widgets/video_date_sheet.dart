@@ -84,7 +84,7 @@ class _VideoDateSheetState extends State<VideoDateSheet> {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(14),
                       child: VivrPhoto(
-                        widget.profile.photos.first,
+                        widget.profile.primaryPhoto,
                         width: 52,
                         height: 52,
                         fit: BoxFit.cover,

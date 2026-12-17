@@ -437,7 +437,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                       ),
                     ),
                     child: ClipOval(
-                      child: VivrPhoto(p.photos.first, fit: BoxFit.cover),
+                      child: VivrPhoto(p.primaryPhoto, fit: BoxFit.cover),
                     ),
                   ),
                   const SizedBox(width: 10),

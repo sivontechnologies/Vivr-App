@@ -177,7 +177,7 @@ class ChatsTab extends StatelessWidget {
                                               sigmaY: blurred ? 11 : 0,
                                             ),
                                             child: VivrPhoto(
-                                              p.photos.first,
+                                              p.primaryPhoto,
                                               fit: BoxFit.cover,
                                               width: double.infinity,
                                               height: double.infinity,
@@ -489,7 +489,7 @@ class _ChatRow extends StatelessWidget {
             Stack(
               children: [
                 ClipOval(
-                  child: VivrPhoto(p.photos.first,
+                  child: VivrPhoto(p.primaryPhoto,
                       width: 50, height: 50, fit: BoxFit.cover),
                 ),
                 Positioned(
@@ -619,7 +619,7 @@ class _VibeCompatSheet extends StatelessWidget {
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(28),
-          child: VivrPhoto(profile.photos.first,
+          child: VivrPhoto(profile.primaryPhoto,
               width: 92, height: 92, fit: BoxFit.cover),
         ),
         const SizedBox(height: 14),
@@ -738,7 +738,7 @@ class _SlotsSheetState extends State<_SlotsSheet> {
       key: const ValueKey('confirm'),
       children: [
         ClipOval(
-          child: VivrPhoto(t.profile.photos.first,
+          child: VivrPhoto(t.profile.primaryPhoto,
               width: 64, height: 64, fit: BoxFit.cover),
         ),
         const SizedBox(height: 14),
@@ -850,7 +850,7 @@ class _SlotsSheetState extends State<_SlotsSheet> {
               child: Row(
                 children: [
                   ClipOval(
-                    child: VivrPhoto(t.profile.photos.first,
+                    child: VivrPhoto(t.profile.primaryPhoto,
                         width: 40, height: 40, fit: BoxFit.cover),
                   ),
                   const SizedBox(width: 10),
@@ -943,7 +943,7 @@ class _ArchivedSheetState extends State<_ArchivedSheet> {
   ChatStore get store => widget.store;
 
   Widget _avatar(ChatThread t, double size) => ClipOval(
-        child: VivrPhoto(t.profile.photos.first,
+        child: VivrPhoto(t.profile.primaryPhoto,
             width: size, height: size, fit: BoxFit.cover),
       );
 

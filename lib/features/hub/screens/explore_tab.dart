@@ -853,7 +853,7 @@ class _BlindVibeSpotlightCard extends StatelessWidget {
                                     imageFilter: ImageFilter.blur(
                                         sigmaX: 3, sigmaY: 3),
                                     child: VivrPhoto(
-                                      previewPhotos[i].photos.first,
+                                      previewPhotos[i].primaryPhoto,
                                       fit: BoxFit.cover,
                                     ),
                                   ),

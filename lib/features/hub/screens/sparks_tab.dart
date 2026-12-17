@@ -80,7 +80,7 @@ class SparksTab extends StatelessWidget {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(16),
                     child: VivrPhoto(
-                      profile.photos.first,
+                      profile.primaryPhoto,
                       width: 64,
                       height: 76,
                       fit: BoxFit.cover,

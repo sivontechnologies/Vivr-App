@@ -302,7 +302,7 @@ class _VibeRoomModalState extends State<VibeRoomModal>
                                     );
                                   },
                                   child: VivrPhoto(
-                                    partner.photos.first,
+                                    partner.primaryPhoto,
                                     fit: BoxFit.cover,
                                   ),
                                 ),
