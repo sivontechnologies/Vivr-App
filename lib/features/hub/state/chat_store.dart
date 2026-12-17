@@ -300,7 +300,10 @@ class ChatStore extends ChangeNotifier {
         partner,
         isVipSender: t['is_vip_sender'] == true,
       );
-      _sparkThreadIds[p.id] = t['id'].toString();
+      final rawTid = t['id']?.toString();
+      if (rawTid != null && rawTid.isNotEmpty && rawTid != 'null') {
+        _sparkThreadIds[p.id] = rawTid;
+      }
       sparks.add(p);
     }
 
@@ -366,13 +369,18 @@ class ChatStore extends ChangeNotifier {
     active.insert(0, optimistic);
     notifyListeners();
 
-    if (threadId != null) {
+    if (threadId != null && threadId.isNotEmpty && threadId != 'null') {
       await ApiService.updateThreadStatus(threadId, 'active');
     } else {
       await ApiService.sendVibe(p.id, 'vibe', activateChat: true);
     }
     await syncFromBackend(silent: true);
-    return threadFor(p.id) ?? optimistic;
+    final persisted = threadFor(p.id);
+    if (persisted == null) {
+      active.remove(optimistic);
+      notifyListeners();
+    }
+    return persisted;
   }
 
   /// Called when mutual vibe is triggered (e.g., Blind Vibe Room or right swipe).
