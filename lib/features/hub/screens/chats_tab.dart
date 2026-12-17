@@ -465,6 +465,7 @@ class _ChatRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = thread.profile;
     final fresh = thread.messages.isEmpty;
+    final hasUnseen = thread.unread || thread.unreadCount > 0;
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -472,9 +473,16 @@ class _ChatRow extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: const Color(0xFF111117),
+          color: hasUnseen
+              ? AppColors.roseGold.withValues(alpha: 0.10)
+              : AppColors.obsidianCard,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+          border: Border.all(
+            color: hasUnseen
+                ? AppColors.roseGold.withValues(alpha: 0.55)
+                : Colors.white.withValues(alpha: 0.08),
+            width: hasUnseen ? 1.2 : 0.8,
+          ),
         ),
         child: Row(
           children: [
