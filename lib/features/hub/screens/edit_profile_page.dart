@@ -88,10 +88,23 @@ class _EditProfilePageState extends State<EditProfilePage> {
     }
 
     await SessionService.saveUserDraft(widget.draft);
-    await ApiService.updateMyProfile(widget.draft);
+    final ok = await ApiService.updateMyProfile(widget.draft);
+    await SessionService.saveUserDraft(widget.draft);
 
     if (!mounted) return;
     setState(() => _saving = false);
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: AppColors.obsidianCard,
+          content: Text(
+            'Photo upload failed — please check your connection and tap Save again.',
+            style: TextStyle(color: AppColors.textPrimary),
+          ),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).pop(true);
   }
 

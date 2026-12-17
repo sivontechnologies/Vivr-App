@@ -17,10 +17,10 @@ class ApiService {
     bool auth = true,
   }) async {
     final timeoutSec = path.contains('/media/upload')
-        ? 45
+        ? 60
         : path.contains('/subscription/')
             ? 25
-            : 12;
+            : 15;
     for (final base in _baseUrls) {
       final client = HttpClient()
         ..connectionTimeout = Duration(seconds: timeoutSec);
@@ -178,8 +178,9 @@ class ApiService {
     return '';
   }
 
-  static Future<void> updateMyProfile(OnboardingDraft draft) async {
+  static Future<bool> updateMyProfile(OnboardingDraft draft) async {
     final uploadedUrls = <String>[];
+    bool hadUploadFailure = false;
     for (int i = 0; i < draft.photos.length; i++) {
       final localOrUrl = draft.photos[i];
       if (localOrUrl == null || localOrUrl.trim().isEmpty) continue;
@@ -190,11 +191,13 @@ class ApiService {
       if (url.startsWith('http://') || url.startsWith('https://')) {
         draft.photos[i] = url;
         uploadedUrls.add(url);
+      } else {
+        hadUploadFailure = true;
       }
     }
     final promptText = draft.vibePrompt.trim();
     final cityText = draft.city.trim().isNotEmpty ? draft.city.trim() : 'Noida';
-    await _request(
+    final res = await _request(
       'PUT',
       '/api/profiles/me',
       body: {
@@ -209,6 +212,7 @@ class ApiService {
         'selfie_verified': draft.selfieVerified,
       },
     );
+    return res['success'] == true && !hadUploadFailure;
   }
 
   static Future<void> updateFcmToken(String token) async {
